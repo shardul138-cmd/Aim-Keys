@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-import json, os, sqlite3, re, urllib.parse, time, threading
-from flask import Flask, request, jsonify, Response
+import json, os, sqlite3, re, urllib.parse, time, threading, hmac, hashlib, random, secrets
+from flask import Flask, request, jsonify
 import requests
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -12,10 +12,19 @@ SITE_NAME = os.environ.get("SITE_NAME", "Aim Keys")
 TOKEN_SECRET = os.environ.get("TOKEN_SECRET", "change-me-aim-keys")
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STORAGE = os.path.join(BASE, "storage")
+STORAGE = os.environ.get("STORAGE_DIR") or "/tmp/aimkeys_storage"
+try:
+    if not os.path.isdir(STORAGE):
+        os.makedirs(STORAGE, exist_ok=True)
+except Exception:
+    pass
 DB_PATH = os.path.join(STORAGE, "data.db")
 STOCK_JSON = os.path.join(STORAGE, "stock.json")
 META_JSON = os.path.join(STORAGE, "meta.json")
+SEED_STOCK = os.path.join(BASE, "storage", "stock.json")
+SEED_META = os.path.join(BASE, "storage", "meta.json")
+
+_lock = threading.Lock()
 
 def _load(path, default):
     try:
@@ -34,15 +43,30 @@ def _save(path, obj):
         json.dump(obj, f)
     os.replace(tmp, path)
 
+def _seed(path, dest, default):
+    if os.path.exists(dest):
+        return
+    data = _load(path, default)
+    try:
+        _save(dest, data)
+    except Exception:
+        pass
+
 def get_stock():
+    _seed(SEED_STOCK, STOCK_JSON, [])
     return _load(STOCK_JSON, [])
 
 def get_meta():
-    return _load(META_JSON, {"keys": [], "used": [], "revoked": [], "redeems": 0})
+    _seed(SEED_META, META_JSON, {"keys": [], "pins": {}, "revoked": [], "redeems": 0})
+    return _load(META_JSON, {"keys": [], "pins": {}, "revoked": [], "redeems": 0})
 
-# sqlite stats (optional)
+def save_stock(s):
+    _save(STOCK_JSON, s)
+
+def save_meta(m):
+    _save(META_JSON, m)
+
 try:
-    os.makedirs(STORAGE, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.execute("CREATE TABLE IF NOT EXISTS stats(id INTEGER PRIMARY KEY, ts INTEGER, event TEXT, detail TEXT)")
     conn.commit()
@@ -57,7 +81,6 @@ def log_stat(event, detail=""):
     except Exception:
         pass
 
-# ── helpers ──
 _IOS_HEADERS = {
     "User-Agent": "Argo/15.48.1 (iPhone; iOS 15.8.5; Scale/2.00)",
     "x-netflix.request.routing": '{"path":"/nq/mobile/nqios/~15.48.0/user","control_tag":"iosui_argo"}',
@@ -142,8 +165,6 @@ def parse_stock(text):
 
 app = Flask(__name__)
 
-import hmac, hashlib
-
 def _sign(v):
     return hmac.new(TOKEN_SECRET.encode(), v.encode(), hashlib.sha256).hexdigest()
 
@@ -167,45 +188,62 @@ def redeem():
     key = (d.get("key") or "").strip()
     if not key:
         return jsonify({"ok": False, "err": "enter a key"}), 400
-    meta = get_meta()
-    keys = meta.get("keys", [])
-    entry = next((k for k in keys if k.get("key") == key), None)
-    if not entry:
-        return jsonify({"ok": False, "err": "invalid key"}), 404
-    if key in meta.get("used", []):
-        return jsonify({"ok": False, "err": "key already used"}), 410
-    if key in meta.get("revoked", []):
-        return jsonify({"ok": False, "err": "key revoked"}), 403
 
-    stock = get_stock()
-    if not stock:
-        return jsonify({"ok": False, "err": "no stock"}), 503
+    with _lock:
+        meta = get_meta()
+        keys = meta.get("keys", [])
+        entry = next((k for k in keys if k.get("key") == key), None)
+        if not entry:
+            return jsonify({"ok": False, "err": "invalid key"}), 404
+        if key in meta.get("revoked", []):
+            return jsonify({"ok": False, "err": "key revoked"}), 403
 
-    import random
-    idxs = list(range(len(stock)))
-    random.shuffle(idxs)
-    tok = None
-    dead = []
-    for i in idxs:
-        t = gen_nftoken(stock[i])
-        if t:
-            tok = t
-            break
-        else:
-            dead.append(i)
-    if dead:
-        for i in sorted(dead, reverse=True):
-            stock.pop(i)
-        _save(STOCK_JSON, stock)
-        log_stat("purge", len(dead))
-    if not tok:
-        return jsonify({"ok": False, "err": "no working cookies"}), 503
+        pins = meta.get("pins", {})
+        pinned = pins.get(key)
 
-    meta["used"].append(key)
-    meta["redeems"] = meta.get("redeems", 0) + 1
-    _save(META_JSON, meta)
-    log_stat("redeem", key)
-    return jsonify({"ok": True, "links": build_links(tok)})
+        # pinned cookie still working -> reuse it, never swap
+        if pinned:
+            t = gen_nftoken(pinned)
+            if t:
+                meta["redeems"] = meta.get("redeems", 0) + 1
+                save_meta(meta)
+                log_stat("redeem_pinned", key)
+                return jsonify({"ok": True, "links": build_links(t), "reused": True})
+
+        stock = get_stock()
+        if not stock:
+            return jsonify({"ok": False, "err": "no stock"}), 503
+
+        idxs = list(range(len(stock)))
+        random.shuffle(idxs)
+        tok = None
+        chosen = None
+        dead = []
+        for i in idxs:
+            t = gen_nftoken(stock[i])
+            if t:
+                tok = t
+                chosen = stock[i]
+                break
+            else:
+                dead.append(i)
+        if dead:
+            for i in sorted(dead, reverse=True):
+                stock.pop(i)
+            if pinned and pinned in stock:
+                stock.remove(pinned)
+            save_stock(stock)
+            log_stat("purge", len(dead))
+
+        if not tok:
+            return jsonify({"ok": False, "err": "no working cookies"}), 503
+
+        pins[key] = chosen
+        meta["pins"] = pins
+        meta["redeems"] = meta.get("redeems", 0) + 1
+        save_meta(meta)
+        log_stat("redeem_new", key)
+        return jsonify({"ok": True, "links": build_links(tok), "reused": False})
 
 @app.route("/api/admin/upload", methods=["POST"])
 def upload():
@@ -215,12 +253,13 @@ def upload():
     cookies = parse_stock(d.get("text", ""))
     if not cookies:
         return jsonify({"ok": False, "err": "no cookies parsed"}), 400
-    stock = get_stock()
-    before = len(stock)
-    for c in cookies:
-        if c not in stock:
-            stock.append(c)
-    _save(STOCK_JSON, stock)
+    with _lock:
+        stock = get_stock()
+        before = len(stock)
+        for c in cookies:
+            if c not in stock:
+                stock.append(c)
+        save_stock(stock)
     log_stat("stock_add", len(stock) - before)
     return jsonify({"ok": True, "added": len(stock) - before, "total": len(stock)})
 
@@ -235,17 +274,52 @@ def mint():
         n = 1
     n = max(1, min(n, 500))
     prefix = (d.get("prefix") or "AK").strip().upper() or "AK"
-    import secrets
-    meta = get_meta()
-    made = []
-    for _ in range(n):
-        k = prefix + "-" + "-".join(secrets.token_hex(2).upper() for _ in range(4))
-        made.append(k)
-    for k in made:
-        meta["keys"].append({"key": k, "made": int(time.time())})
-    _save(META_JSON, meta)
+    with _lock:
+        meta = get_meta()
+        made = []
+        for _ in range(n):
+            k = prefix + "-" + "-".join(secrets.token_hex(2).upper() for _ in range(4))
+            made.append(k)
+        for k in made:
+            meta["keys"].append({"key": k, "made": int(time.time())})
+        meta.setdefault("pins", {})
+        save_meta(meta)
     log_stat("mint", n)
     return jsonify({"ok": True, "keys": made})
+
+@app.route("/api/admin/keys", methods=["GET"])
+def admin_keys():
+    if not admin_session():
+        return jsonify({"ok": False}), 401
+    meta = get_meta()
+    keys = meta.get("keys", [])
+    pins = meta.get("pins", {})
+    out = []
+    for k in keys:
+        out.append({
+            "key": k.get("key"),
+            "made": k.get("made"),
+            "revoked": k.get("key") in meta.get("revoked", []),
+            "pinned": k.get("key") in pins,
+        })
+    return jsonify({"ok": True, "keys": out})
+
+@app.route("/api/admin/revoke", methods=["POST"])
+def revoke():
+    if not admin_session():
+        return jsonify({"ok": False, "err": "unauthorized"}), 401
+    d = request.get_json(force=True, silent=True) or {}
+    key = (d.get("key") or "").strip()
+    with _lock:
+        meta = get_meta()
+        if key not in [k.get("key") for k in meta.get("keys", [])]:
+            return jsonify({"ok": False, "err": "not found"}), 404
+        if key not in meta.get("revoked", []):
+            meta["revoked"].append(key)
+        meta.get("pins", {}).pop(key, None)
+        save_meta(meta)
+    log_stat("revoke", key)
+    return jsonify({"ok": True})
 
 @app.route("/api/admin/stats", methods=["GET"])
 def stats():
@@ -257,7 +331,7 @@ def stats():
         "ok": True,
         "stock": len(stock),
         "keys_total": len(meta.get("keys", [])),
-        "keys_used": len(meta.get("used", [])),
+        "keys_revoked": len(meta.get("revoked", [])),
         "redeems": meta.get("redeems", 0),
         "site": SITE_NAME,
     })
@@ -270,15 +344,16 @@ def check():
 def purge():
     if not admin_session():
         return jsonify({"ok": False}), 401
-    stock = get_stock()
-    keep = []
-    dead = 0
-    for c in stock:
-        if gen_nftoken(c):
-            keep.append(c)
-        else:
-            dead += 1
-    _save(STOCK_JSON, keep)
+    with _lock:
+        stock = get_stock()
+        keep = []
+        dead = 0
+        for c in stock:
+            if gen_nftoken(c):
+                keep.append(c)
+            else:
+                dead += 1
+        save_stock(keep)
     log_stat("purge", dead)
     return jsonify({"ok": True, "purged": dead, "remaining": len(keep)})
 
