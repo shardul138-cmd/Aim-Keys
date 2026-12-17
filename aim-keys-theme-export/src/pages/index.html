@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aim Keys — Redeem</title>
+<style>
+:root{--bg:#0b0f17;--card:#101725;--border:#1e2940;--accent:#ff2d55;--gold:#f5c518;--txt:#e8eaf0;--mut:#8b94a7}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(1200px 600px at 50% -10%,#1a2240 0%,var(--bg) 60%);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px;position:relative;overflow-x:hidden}
+#bg{position:fixed;inset:0;z-index:0;pointer-events:none}
+.logo,.sub,.card,.admin{position:relative;z-index:1}
+.logo{font-size:2.2rem;font-weight:800;letter-spacing:.5px;margin-top:8px}
+.logo b{color:var(--accent)}
+.sub{color:var(--mut);margin:6px 0 28px;font-size:.95rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:28px;width:100%;max-width:430px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+label{display:block;font-size:.85rem;color:var(--mut);margin-bottom:8px;letter-spacing:.3px}
+input{width:100%;padding:14px 16px;background:#0a0e16;border:1px solid var(--border);border-radius:10px;color:var(--txt);font-size:1rem;outline:none;transition:border .15s}
+input:focus{border-color:var(--accent)}
+button{width:100%;margin-top:16px;padding:14px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--accent),#c81e42);color:#fff;font-weight:700;font-size:1rem;cursor:pointer;letter-spacing:.4px}
+button:disabled{opacity:.5;cursor:default}
+.result{margin-top:22px;display:none}
+.result.show{display:block}
+.links{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.linkbox{background:#0a0e16;border:1px solid var(--border);border-radius:10px;padding:13px 16px;transition:border .15s}
+.linkbox:hover{border-color:var(--gold)}
+.linkbox a{display:block;color:var(--gold);text-decoration:none;font-weight:600;word-break:break-all}
+.linkbox .hint{display:block;font-size:.78rem;color:var(--mut);margin-top:6px}
+.msg{font-size:.9rem;color:var(--mut);margin-top:8px;text-align:center}
+.msg.err{color:#ff5c5c}
+.msg.ok{color:#3ddc84}
+.account{margin-top:18px;background:#0a0e16;border:1px solid var(--border);border-radius:12px;padding:16px;display:none}
+.account.show{display:block}
+.account h3{color:var(--gold);font-size:1rem;margin-bottom:10px}
+.account .row{display:flex;justify-content:space-between;gap:12px;font-size:.85rem;padding:5px 0;border-bottom:1px solid var(--border)}
+.account .row:last-child{border-bottom:none}
+.account .row em{font-style:normal;color:var(--mut)}
+.account .row b{color:var(--txt);text-align:right;word-break:break-word}
+.admin{font-size:.8rem;color:var(--mut);margin-top:14px;text-align:center}
+.admin a{color:var(--accent);text-decoration:none}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="logo">Aim <b>Keys</b></div>
+<div class="sub">Redeem your key → watch links</div>
+<div class="card">
+  <label for="key">License key</label>
+  <input id="key" placeholder="AK-XXXX-XXXX-XXXX-XXXX" autocomplete="off">
+  <button id="go">Redeem</button>
+  <div class="result" id="result">
+    <div class="links">
+      <div class="linkbox">
+        <a id="pc" target="_blank">💻 PC Link</a>
+        <span class="hint">Open in your browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.</span>
+      </div>
+      <div class="linkbox">
+        <a id="mobile" target="_blank">📱 Mobile Link</a>
+        <span class="hint">Open in your mobile browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.</span>
+      </div>
+      <div class="linkbox">
+        <a id="tv" target="_blank">📺 TV Link</a>
+        <span class="hint">Open on your phone or PC browser, then enter the sign-in code shown on your TV screen.</span>
+      </div>
+    </div>
+    <div class="msg ok" id="msg"></div>
+    <div class="account" id="accountCard"><h3>Account details</h3></div>
+  </div>
+</div>
+<div class="admin"><a href="/admin.html">Owner panel</a></div>
+<script>
+const go=document.getElementById('go'),key=document.getElementById('key');
+const msg=document.getElementById('msg'),result=document.getElementById('result');
+const acard=document.getElementById('accountCard');
+go.onclick=async()=>{
+  const k=key.value.trim();
+  if(!k){return}
+  go.disabled=true;
+  const res=await fetch('/api/redeem',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k})}).catch(()=>null);
+  go.disabled=false;
+  if(!res){msg.textContent='network error';msg.className='msg err';result.classList.add('show');return}
+  const data=await res.json();
+  ['pc','mobile','tv'].forEach(x=>{const a=document.getElementById(x);a.parentElement.parentElement.style.display='block';});
+  if(!data.ok){result.classList.add('show');msg.textContent=data.err||'failed';msg.className='msg err';['pc','mobile','tv'].forEach(x=>document.getElementById(x).parentElement.parentElement.style.display='none');acard.classList.remove('show');return}
+  document.getElementById('pc').href=data.links.pc;
+  document.getElementById('mobile').href=data.links.mobile;
+  document.getElementById('tv').href=data.links.tv;
+  msg.textContent='Key redeemed. Links ready.';
+  msg.className='msg ok';
+  result.classList.add('show');
+  if(data.account){renderAccount(data.account);}
+};
+function renderAccount(a){
+  const rows=[
+    ['📧 Email',a.email],['📞 Phone',a.phone],['🌍 Country',a.country],['📦 Plan',a.plan],
+    ['Ad Plan',a.ads],['📺 Quality',a.quality],['👥 Max Streams',a.max_streams],['👤 Profiles',(Array.isArray(a.profiles)?a.profiles.join(', '):a.profiles)],
+    ['🛡️ Status',a.status],['On Hold',a.on_hold],['🗓️ Member Since',a.member_since],['💳 Payment',a.payment],
+    ['⏳ Next Billing',a.next_billing],['➕ Extra Members',a.extra_members]
+  ];
+  const body=acard.querySelectorAll('.row');
+  body.forEach(e=>e.remove());
+  rows.forEach(([label,val])=>{
+    const v=(val===undefined||val===null||val==='')?'?':val;
+    const r=document.createElement('div');r.className='row';
+    const em=document.createElement('em');em.textContent=label;
+    const b=document.createElement('b');b.textContent=v;
+    r.appendChild(em);r.appendChild(b);
+    acard.appendChild(r);
+  });
+  acard.classList.add('show');
+}
+key.onkeydown=e=>{if(e.key==='Enter')go.click()};
+// animated starfield background (redesign → forest particles)
+(function(){
+  const c=document.getElementById('bg'),ctx=c.getContext('2d');
+  let W,H,ps=[];const N=Math.min(90,Math.floor(window.innerWidth/14));
+  function resize(){W=c.width=window.innerWidth;H=c.height=window.innerHeight;}
+  resize();window.addEventListener('resize',resize);
+  for(let i=0;i<N;i++)ps.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.8+0.3,s:Math.random()*0.4+0.1});
+  function frame(){
+    ctx.clearRect(0,0,W,H);
+    ps.forEach(p=>{p.y-=p.s;if(p.y<0){p.y=H;p.x=Math.random()*W;}
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.3);ctx.fillStyle='rgba(245,197,24,0.5)';ctx.fill();});
+    requestAnimationFrame(frame);
+  }frame();
+})();
+</script>
+</body>
+</html>
