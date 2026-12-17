@@ -207,6 +207,136 @@ _IOS_HEADERS = {
 _IOS_PARAMS = {"path": '["account","token","default"]', "pathFormat": "graph", "responseFormat": "json"}
 
 
+# Dict of friendly path fragments -> possible JSON keys (tried in order) for account profile fields.
+_PROFILE_PATHS = [
+    ("plan", ["plan", "planInfo", "currentPlan", "planName"]),
+    ("country", ["countryOfSignup", "country", "geoCountry", "signupCountry"]),
+    ("email", ["email", "emailAddress", "profileEmail", "accountEmail"]),
+    ("quality", ["streamingQuality", "videoQuality", "quality", "plan.streamingQuality", "plan.videoQuality"]),
+    ("max_streams", ["maxStreams", "streams", "plan.maxStreams", "plan.screens", "maxScreens"]),
+    ("profile_slots", ["numProfiles", "profiles", "plan.numProfiles", "profileSlots", "maxProfiles"]),
+    ("member_since", ["membershipDate", "memberSince", "createdDate", "signupDate"]),
+    ("next_billing", ["nextBillingDate", "nextBilling", "renewalDate", "membershipRenewalDate"]),
+]
+
+
+def _dig(d, keys):
+    """Return first non-empty value found by trying dotted paths and nested dict lookups."""
+    if not isinstance(d, dict):
+        return None
+    for k in keys:
+        if not k:
+            continue
+        parts = k.split(".")
+        cur = d
+        found = True
+        for p in parts:
+            if isinstance(cur, dict) and p in cur:
+                cur = cur[p]
+            else:
+                found = False
+                break
+        if found and cur not in (None, "", {}, []):
+            return cur
+    return None
+
+
+def classify_country(cc):
+    """Return {'country': code, 'flag': emoji} from a country code or name."""
+    cc = str(cc or "").strip()
+    if not cc:
+        return None
+    code = cc.upper() if len(cc) <= 2 else None
+    if code is None:
+        # try to match a name in a tiny map (extend as needed)
+        m = {
+            "BRAZIL": "BR", "UNITED STATES": "US", "USA": "US", "INDIA": "IN",
+            "MEXICO": "MX", "ARGENTINA": "AR", "TURKEY": "TR", "PAKISTAN": "PK",
+            "UNITED KINGDOM": "GB", "UK": "GB", "GERMANY": "DE", "FRANCE": "FR",
+            "SPAIN": "ES", "ITALY": "IT", "CANADA": "CA", "AUSTRALIA": "AU",
+        }
+        code = m.get(cc.upper(), None)
+    if code and len(code) == 2:
+        try:
+            flag = "".join(chr(0x1F1E6 + ord(ch) - ord('A')) for ch in code)
+        except Exception:
+            flag = ""
+        return {"country": code, "flag": flag}
+    return {"country": cc}
+
+
+def fetch_account(cookie, timeout=12):
+    """Best-effort pull of the Netflix account profile via the token response + profile graph query.
+    Returns a dict of fields that were found, or {} on failure. Never raises."""
+    out = {}
+    if not cookie:
+        return out
+    c = urllib.parse.unquote(str(cookie))
+    headers = dict(_IOS_HEADERS)
+    headers["Cookie"] = f"NetflixId={c}"
+
+    # 1) token/account default response often carries the country + plan/quality within value.account
+    try:
+        r = requests.get("https://ios.prod.ftl.netflix.com/iosui/user/15.48", params=_IOS_PARAMS, headers=headers, timeout=timeout)
+        if r.status_code == 200:
+            acct = (((r.json().get("value") or {}).get("account") or {}))
+            if isinstance(acct, dict):
+                for target, keys in _PROFILE_PATHS:
+                    v = _dig(acct, keys)
+                    if v not in (None, ""):
+                        out[target] = v
+                # try country at nested account.geo.countryOfSignature
+                geo = acct.get("geo") or {}
+                if not out.get("country") and isinstance(geo, dict):
+                    for kk in ("country", "countryCode", "countryOfSignature"):
+                        if geo.get(kk):
+                            out["country"] = geo[kk]
+                            break
+    except Exception:
+        pass
+
+    # 2) profile paths graph query — carries email, plan, streams, profiles
+    try:
+        q = {
+            "path": '["profiles","summary","email","plan","streamingQuality","countryOfSignup","maxStreams","maxProfiles"]',
+            "pathFormat": "graph", "responseFormat": "json",
+        }
+        r2 = requests.get("https://ios.prod.ftl.netflix.com/iosui/user/15.48", params=q, headers=headers, timeout=timeout)
+        if r2.status_code == 200:
+            val = (r2.json().get("value") or {})
+            if isinstance(val, dict):
+                for target, keys in _PROFILE_PATHS:
+                    v = _dig(val, keys)
+                    if v not in (None, "") and target not in out:
+                        out[target] = v
+                # profiles list -> profile count + first profile name
+                profs = val.get("profiles") or val.get("profileList") or []
+                if isinstance(profs, list) and profs:
+                    if "num_profiles" not in out:
+                        out["num_profiles"] = len(profs)
+                    first = profs[0]
+                    if isinstance(first, dict) and first.get("profileName") or (isinstance(first, dict) and first.get("name")):
+                        out["profile"] = first.get("profileName") or first.get("name")
+    except Exception:
+        pass
+
+    # 3) normalize
+    if out.get("country"):
+        cc = classify_country(out["country"])
+        if cc:
+            out["country"] = cc.get("country") or out["country"]
+            if cc.get("flag"):
+                out["country_flag"] = cc["flag"]
+    if isinstance(out.get("plan"), dict):
+        # plan dict — prefer a human name
+        p = out["plan"]
+        for kk in ("name", "planName", "displayName", "tier"):
+            if p.get(kk):
+                out["plan_name"] = p[kk]
+                break
+    return out
+
+
 def gen_nftoken(cookie, timeout=12):
     if not cookie:
         return None
@@ -240,150 +370,6 @@ def gen_nftoken(cookie, timeout=12):
 def build_links(tok):
     q = urllib.parse.quote(tok, safe='')
     return {"pc": f"https://netflix.com/?nftoken={q}", "mobile": f"https://netflix.com/unsupported?nftoken={q}", "tv": f"https://www.netflix.com/tv2?nftoken={q}"}
-
-
-# ────────────────────── account details (best effort) ──────────────────────
-_ACCOUNT_PATHS = ('["account"]', '["account","profiles"]', '["account","details"]')
-
-
-def _flatten(obj, out, depth=0):
-    if depth > 5 or not isinstance(obj, dict):
-        return out
-    for k, v in obj.items():
-        if isinstance(v, (str, bool)) or (isinstance(v, (int, float)) and not isinstance(v, bool)):
-            out.setdefault(k, v)
-        elif isinstance(v, dict):
-            _flatten(v, out, depth + 1)
-    return out
-
-
-def _collect_profiles(obj, names, depth=0):
-    if depth > 5 or not isinstance(obj, dict):
-        return names
-    for k, v in obj.items():
-        kl = str(k).lower()
-        if kl in ("profiles", "profilelist", "profile_list") and isinstance(v, (dict, list)):
-            items = list(v.values()) if isinstance(v, dict) else v
-            for it in items:
-                if not isinstance(it, dict):
-                    continue
-                nm = it.get("name") or it.get("profileName") or it.get("profile_name") or it.get("displayName")
-                if isinstance(nm, str) and nm.strip() and nm.strip() not in names:
-                    names.append(nm.strip())
-        elif isinstance(v, dict):
-            _collect_profiles(v, names, depth + 1)
-    return names
-
-
-def _as_bool(v):
-    if isinstance(v, bool):
-        return v
-    if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return bool(v)
-    if isinstance(v, str):
-        s = v.strip().lower()
-        if s in ("true", "yes", "1", "on", "active", "enabled"):
-            return True
-        if s in ("false", "no", "0", "off", "inactive", "disabled"):
-            return False
-    return None
-
-
-def _pretty(v):
-    if v in (None, ""):
-        return None
-    if isinstance(v, bool):
-        return "Yes" if v else "No"
-    s = str(v).strip()
-    if not s:
-        return None
-    if s.isupper() or "_" in s:
-        return s.replace("_", " ").title()
-    return s
-
-
-def normalize_account(raws):
-    f = {}
-    for r in raws or []:
-        if isinstance(r, dict):
-            _flatten(r, f)
-
-    def pick(*keys):
-        for k in keys:
-            v = f.get(k)
-            if v not in (None, "", [], {}):
-                return v
-        return None
-
-    profiles = []
-    for r in raws or []:
-        if isinstance(r, dict):
-            _collect_profiles(r, profiles)
-
-    plan = pick("planName", "currentPlanName", "planLabel", "membershipPlan", "currentPlan", "productName")
-    if isinstance(plan, dict):
-        plan = None
-    status = pick("membershipStatus", "accountStatus", "status", "state", "memberStatus")
-    if isinstance(status, str) and "current" in status.lower():
-        status = "Active"
-    streams = pick("maxStreams", "maxConcurrentStreams", "concurrentStreams", "streams")
-    slots = pick("profileSlots", "maxProfiles", "maxProfileSlots", "profileLimit")
-    ads = _as_bool(pick("adsSupported", "adsPlan", "hasAds", "withAds", "isAdSupported"))
-    on_hold = _as_bool(pick("onHold", "isOnHold", "holdStatus"))
-
-    acct = {
-        "status": _pretty(status),
-        "email": pick("email", "emailAddress", "accountEmail", "loginId", "profileEmail"),
-        "phone": pick("phoneNumber", "phone", "mobileNumber"),
-        "country": pick("country", "countryCode", "countryOfSignup", "signupCountry"),
-        "plan": _pretty(plan),
-        "ads": ads,
-        "on_hold": on_hold,
-        "quality": _pretty(pick("videoQuality", "maxVideoQuality", "streamingQuality", "quality")),
-        "video_quality": _pretty(pick("videoQuality", "maxVideoQuality", "streamingQuality", "quality")),
-        "max_streams": streams,
-        "profile_slots": slots if slots is not None else (len(profiles) or None),
-        "num_profiles": len(profiles) or None,
-        "profiles": profiles,
-        "status_detail": _pretty(pick("membershipStatus", "accountStatus", "state")),
-        "member_since": _pretty(pick("memberSince", "memberSinceDate", "signupDate", "joinDate")),
-        "payment": _pretty(pick("paymentMethod", "paymentType", "cardBrand", "paymentMethodType")),
-        "next_billing": _pretty(pick("nextBillingDate", "nextBilling", "renewalDate", "billDate")),
-        "device_lock": _pretty(pick("deviceLock", "deviceLocked", "deviceLimit", "maxDevices")),
-        "extra_members": pick("extraMemberCount", "extraMembers"),
-    }
-    return {k: v for k, v in acct.items() if v not in (None, "", [])}
-
-
-def fetch_account(cookie, timeout=12):
-    """Best-effort account snapshot via the same argo/ios endpoint as gen_nftoken."""
-    if not cookie:
-        return {}
-    c = urllib.parse.unquote(str(cookie))
-    raws = []
-    for path in _ACCOUNT_PATHS:
-        headers = dict(_IOS_HEADERS)
-        headers["Cookie"] = f"NetflixId={c}"
-        params = {"path": path, "pathFormat": "graph", "responseFormat": "json"}
-        try:
-            r = requests.get("https://ios.prod.ftl.netflix.com/iosui/user/15.48", params=params, headers=headers, timeout=timeout)
-            if r.status_code != 200:
-                continue
-            val = (r.json() or {}).get("value")
-            if not isinstance(val, dict):
-                continue
-            inner = val.get("account")
-            if isinstance(inner, dict):
-                raws.append(inner)
-            raws.append(val)
-        except Exception:
-            continue
-    if not raws:
-        return {}
-    try:
-        return normalize_account(raws)
-    except Exception:
-        return {}
 
 
 def parse_stock(text):
@@ -530,8 +516,6 @@ def redeem():
         if dead:
             for i in sorted(dead, reverse=True):
                 stock.pop(i)
-            if pinned and pinned in stock:
-                stock.remove(pinned)
             save_stock(stock)
             log_stat("purge", len(dead))
 
@@ -565,14 +549,12 @@ def redeem_refresh():
         pins = meta.get("pins", {})
         pinned = pins.get(key)
 
-        # pinned cookie still valid -> links working
         if pinned:
             t = gen_nftoken(pinned)
             if t:
                 log_stat("refresh_pinned_ok", key)
                 return jsonify({"ok": True, "working": True, "links": build_links(t), "account": fetch_account(pinned)})
 
-        # dead or missing pinned cookie -> replace with a fresh one from stock
         if pinned:
             stock = get_stock()
             if pinned in stock:
