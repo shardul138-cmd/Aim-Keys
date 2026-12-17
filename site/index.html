@@ -32,7 +32,6 @@ button.ghost{background:#1a2440;border:1px solid var(--border)}
 .kv{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .kv .item{font-size:.82rem;color:var(--txt)}
 .kv .item b{color:var(--mut);font-weight:600;display:block;font-size:.72rem;margin-bottom:2px}
-.kv .item.wide{grid-column:1/-1}
 .pill{color:#3ddc84}.pill.bad{color:#ff5c5c}.pill.unk{color:var(--mut)}
 .linkrow{border:1px solid var(--border);border-radius:10px;background:#0a0e16;padding:12px 14px;margin-bottom:10px}
 .linkrow .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
@@ -86,45 +85,32 @@ button.ghost{background:#1a2440;border:1px solid var(--border)}
 <script>
 const go=document.getElementById('go'), key=document.getElementById('key');
 let CURRENT_KEY = null;
-const EMPTY = '<span class="pill unk">?</span>';
 function val(v){ return (v===null||v===undefined||v==='') ? null : v; }
-function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function flag(cc){ if(!cc) return ''; const code = String(cc).toUpperCase(); const ofs=127397; try{ if(code.length!==2) return ''; return String.fromCodePoint(...[...code].map(c=>c.charCodeAt(0)+ofs))+' '; }catch(e){ return ''; } }
-function yesno(v, good){ if(v===true) return '<span class="pill '+(good===false?'bad':'')+'">Yes ✅</span>'; if(v===false) return '<span class="pill bad">No ❌</span>'; return EMPTY; }
 function renderAcct(a){
   a = a || {};
   const items=[];
-  const push=(b,v,p,wide)=>{ items.push('<div class="item'+(wide?' wide':'')+'"><b>'+b+'</b>'+(v!==null && v!==undefined && v!==''?'<span '+(p?'class="'+p+'"':'')+'>'+esc(v)+'</span>':EMPTY)+'</div>'); };
-
-  push('State', val(a.status), 'pill');
-  push('Profile', val(a.email)||val(a.profile));
-  push('License Key', CURRENT_KEY);
+  const push=(b,v,p)=>{ items.push('<div class="item"><b>'+b+'</b>'+(v!==null && v!==''?'<span '+(p?'class="'+p+'"':'')+'>'+v+'</span>':'<span class="pill unk">?</span>')+'</div>'); };
+  // State: if the extra member list is live, show Active; else fall back to status/state
+  const status = val(a.status)||val(a.state)||'Active';
+  push('State', status, 'pill');
+  push('Profile', val(a.profile)||val(a.email));
+  items.push('<div class="item"><b>License Key</b>'+CURRENT_KEY+'</div>');
   push('Device Lock', val(a.device_lock));
-  push('Plan', val(a.plan));
-  push('Region / Country', val(a.country) ? (flag(a.country)+String(a.country).toUpperCase()) : null);
+  push('Quality', val(a.quality)||val(a.video_quality)||val(a.streaming_quality));
+  const flag = a.country_flag || '';
+  push('Region / Country', val(a.country)?(flag+' '+a.country):null);
+  push('Plan', val(a.plan_name)||val(a.plan));
   push('Video Quality', val(a.video_quality)||val(a.quality));
-  push('Max Streams', val(a.max_streams) ? (a.max_streams + ' Screens') : null);
-  push('Profile Slots', val(a.profile_slots) ? (a.profile_slots + ' Slots') : null);
+  push('Max Streams', val(a.max_streams));
+  push('Profile Slots', val(a.num_profiles)||val(a.profile_slots)||val(a.max_profiles));
   push('Validity', val(a.next_billing)||val(a.validity));
-
-  items.push('<div class="item"><b>Ad Plan</b>'+yesno(a.ads)+'</div>');
-  items.push('<div class="item"><b>On Hold</b>'+yesno(a.on_hold,false)+'</div>');
-  if(val(a.profiles) && a.profiles.length){
-    push('Profiles ('+a.profiles.length+')', a.profiles.join(', '), null, true);
-  } else {
-    push('Profiles', val(a.num_profiles));
-  }
-  if(val(a.member_since)) push('Member Since', a.member_since);
-  if(val(a.payment)) push('Payment', a.payment);
-  if(val(a.phone)) push('Phone', a.phone, null, true);
-
+  push('Member Since', val(a.member_since));
   document.getElementById('acctGrid').innerHTML = items.join('');
 }
 function linkHtml(id,name,devs,href,hint){
-  const safe = esc(href);
   return '<div class="linkrow">'
     +'<div class="head"><span class="name">'+name+'</span><span class="devs">'+devs+'</span></div>'
-    +'<a class="link" id="'+id+'" href="'+safe+'" target="_blank" rel="noopener">'+safe+'</a>'
+    +'<a class="link" id="'+id+'" href="'+href+'" target="_blank" rel="noopener">'+href+'</a>'
     +'<div class="actions">'
       +'<button class="ghost" data-copy="'+id+'">Copy</button>'
       +'<button data-open="'+id+'">Open</button>'
@@ -135,4 +121,55 @@ function linkHtml(id,name,devs,href,hint){
 function renderLinks(l){
   const box=document.getElementById('linksBox');
   box.innerHTML =
-    linkHtml('pc','PC &amp; Web Browser','Chrome, Edge, Brave, Firefox, Safari', l.pc, 'Open in your browser (
+    linkHtml('pc','PC &amp; Web Browser','Chrome, Edge, Brave, Firefox, Safari', l.pc, 'Open in your browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.')
+    + linkHtml('mobile','Mobile Application','iOS, iPadOS &amp; Android', l.mobile, 'Open in your mobile browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.')
+    + linkHtml('tv','Smart TV &amp; Cast','LG WebOS, Samsung Tizen, Android TV, Fire TV', l.tv, 'Open on your phone or PC browser, then enter the sign-in code shown on your TV screen.');
+}
+function setMsg(t,cls){ const m=document.getElementById('msg'); m.textContent=t; m.className='msg '+cls; }
+function fill(l, account){
+  renderLinks(l);
+  renderAcct(account);
+  document.getElementById('result').classList.add('show');
+}
+async function api(path, body){
+  const r = await fetch(path, {method: body?'POST':'GET', headers: body?{'Content-Type':'application/json'}:{}, body: body?JSON.stringify(body):undefined});
+  let d={}; try{ d=await r.json(); }catch(e){}
+  return d;
+}
+go.onclick=async()=>{
+  const k=key.value.trim();
+  if(!k) return;
+  go.disabled=true; go.textContent='…';
+  const data=await api('/api/redeem',{key:k});
+  go.disabled=false; go.textContent='Redeem';
+  if(!data.ok){ setMsg(data.err||'failed','err'); document.getElementById('result').classList.add('show'); return; }
+  CURRENT_KEY=k;
+  fill(data.links, data.account||{});
+  setMsg('Key redeemed. Links ready.','ok');
+};
+document.getElementById('refreshBtn').onclick=async()=>{
+  if(!CURRENT_KEY) return;
+  const b=document.getElementById('refreshBtn');
+  b.disabled=true; b.textContent='Checking…';
+  const data=await api('/api/redeem/refresh',{key:CURRENT_KEY});
+  b.disabled=false; b.textContent='🔁 Check & Replace Token';
+  if(data.ok && data.working){
+    fill(data.links, data.account||{});
+    setMsg('✅ Link is working — nothing changed.','ok');
+  } else if(data.ok && data.links){
+    fill(data.links, data.account||{});
+    setMsg('🔄 Your cookie expired — fresh links generated.','ok');
+  } else {
+    setMsg(data.err||'refresh failed','err');
+  }
+};
+document.addEventListener('click', (e)=>{
+  const c=e.target.getAttribute&&e.target.getAttribute('data-copy');
+  const o=e.target.getAttribute&&e.target.getAttribute('data-open');
+  if(c){ const a=document.getElementById(c); if(a){ navigator.clipboard&&navigator.clipboard.writeText(a.getAttribute('href')); setMsg('Copied to clipboard.','ok'); } }
+  if(o){ const a=document.getElementById(o); if(a){ window.open(a.getAttribute('href'),'_blank'); } }
+});
+key.onkeydown=e=>{ if(e.key==='Enter') go.click(); };
+</script>
+</body>
+</html>
