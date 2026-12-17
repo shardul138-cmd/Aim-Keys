@@ -12,6 +12,8 @@ SITE_NAME = os.environ.get("SITE_NAME", "Aim Keys")
 TOKEN_SECRET = os.environ.get("TOKEN_SECRET", "change-me-aim-keys")
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SITE_DIR = os.path.join(BASE, "site")
+
 STORAGE = os.environ.get("STORAGE_DIR") or "/tmp/aimkeys_storage"
 try:
     if not os.path.isdir(STORAGE):
@@ -163,7 +165,29 @@ def parse_stock(text):
                 out.append(v.strip())
     return out
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder=SITE_DIR, static_url_path="")
+
+def _page(name):
+    p = os.path.join(SITE_DIR, name)
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            return f.read(), 200, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}
+    except Exception:
+        return ("<h1>Aim Keys</h1><p>UI files missing. site/ must be bundled via includeFiles in vercel.json.</p>",
+                500, {"Content-Type": "text/html; charset=utf-8"})
+
+@app.route("/", methods=["GET"])
+def home():
+    return _page("index.html")
+
+@app.route("/admin", methods=["GET"])
+@app.route("/admin.html", methods=["GET"])
+def admin_page():
+    return _page("admin.html")
+
+@app.route("/favicon.ico")
+def favicon():
+    return ("", 204)
 
 def _sign(v):
     return hmac.new(TOKEN_SECRET.encode(), v.encode(), hashlib.sha256).hexdigest()
@@ -201,7 +225,6 @@ def redeem():
         pins = meta.get("pins", {})
         pinned = pins.get(key)
 
-        # pinned cookie still working -> reuse it, never swap
         if pinned:
             t = gen_nftoken(pinned)
             if t:
@@ -294,12 +317,13 @@ def admin_keys():
     meta = get_meta()
     keys = meta.get("keys", [])
     pins = meta.get("pins", {})
+    revoked = meta.get("revoked", [])
     out = []
     for k in keys:
         out.append({
             "key": k.get("key"),
             "made": k.get("made"),
-            "revoked": k.get("key") in meta.get("revoked", []),
+            "revoked": k.get("key") in revoked,
             "pinned": k.get("key") in pins,
         })
     return jsonify({"ok": True, "keys": out})
@@ -332,6 +356,7 @@ def stats():
         "stock": len(stock),
         "keys_total": len(meta.get("keys", [])),
         "keys_revoked": len(meta.get("revoked", [])),
+        "keys_pinned": len(meta.get("pins", {})),
         "redeems": meta.get("redeems", 0),
         "site": SITE_NAME,
     })
@@ -356,6 +381,12 @@ def purge():
         save_stock(keep)
     log_stat("purge", dead)
     return jsonify({"ok": True, "purged": dead, "remaining": len(keep)})
+
+@app.errorhandler(404)
+def not_found(e):
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "err": "not found"}), 404
+    return _page("index.html")
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)

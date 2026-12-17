@@ -1,59 +1,67 @@
 # Aim Keys
 
-Key-redeem site. Customers enter a key and get **PC / Mobile / TV** links only. No cookies are ever shown to customers.
+Vercel-hosted key redemption site. Customers redeem a key and get PC / Mobile / TV links. Cookies are never exposed.
 
 ## How it works
 
-- **Keys are unlimited** — redeeming never burns a key; a key stays valid until revoked.
-- **Cookie is pinned per key** — the first redeem draws a working cookie from stock and binds it to the key. Later redeems return the *same* cookie as long as it still works.
-- **Dead cookie auto-swap** — if the pinned cookie is expired/invalid, it is purged from stock and replaced with a fresh one.
+- **Keys are unlimited** — a key can be redeemed again and again.
+- **A cookie is pinned to the key** on first redeem. Repeat redeems return the same account's links and never swap it while it still works.
+- **Dead cookies are auto-removed** — if the pinned cookie expires or is invalid, it is purged from stock and a fresh one is drawn and re-pinned.
+- Customers only ever see the three links.
 
-## Environment variables
+## Environment variables (Vercel → Settings → Environment Variables)
 
-Set these in Vercel (Project > Settings > Environment Variables) or in a local `.env`:
+| Variable | Value |
+| --- | --- |
+| `ADMIN_USER` | `SusAim69` |
+| `ADMIN_PASS` | `shardul09` |
+| `SITE_NAME` | `Aim Keys` |
+| `TOKEN_SECRET` | long random string — **required**, signs the admin session cookie |
 
-| Variable | Default | Required | Notes |
-| --- | --- | --- | --- |
-| `ADMIN_USER` | `SusAim69` | no | Owner panel username |
-| `ADMIN_PASS` | `shardul09` | no | Owner panel password |
-| `SITE_NAME` | `Aim Keys` | no | Displayed site name |
-| `TOKEN_SECRET` | `change-me-aim-keys` | **YES** | Long random string. Never use the default. |
+Generate the secret with `openssl rand -hex 32`. Changing it logs out all admin sessions.
 
-`TOKEN_SECRET` signs the admin session cookie and key tokens. Make it long and random, e.g.:
+## Deploy
+
+1. Import the repo in Vercel. Framework preset: **Other**. No build command, no output dir.
+2. Add the four env vars above.
+3. Deploy.
+
+`vercel.json` sends every path to `api/index.py`, and `includeFiles` bundles `site/` and `storage/` into the function so the HTML and seed data are available at runtime.
+
+## Routes
+
+| Path | Purpose |
+| --- | --- |
+| `/` | Redeem page |
+| `/admin` , `/admin.html` | Owner panel |
+| `POST /api/redeem` | `{key}` → `{links:{pc,mobile,tv}}` |
+| `POST /api/login` | `{user,pass}` → sets session cookie |
+| `GET /api/admin/check` | is the session valid |
+| `GET /api/admin/stats` | stock / keys / redeems |
+| `GET /api/admin/keys` | all keys with `pinned` + `revoked` |
+| `POST /api/admin/mint` | `{n,prefix}` → new keys |
+| `POST /api/admin/revoke` | `{key}` → kill key, free its cookie |
+| `POST /api/admin/upload` | `{text}` → parse + add cookies |
+| `POST /api/purge` | test all cookies, drop dead ones |
+
+## Permanent data (bake it in)
+
+Vercel functions are ephemeral — they write to `/tmp`, which resets on redeploy or cold start of a new instance. Anything that must survive belongs in the repo:
+
+- `storage/stock.json` — seed cookies, a JSON array of NetflixId values.
+- `storage/meta.json` — seed keys: `{"keys":[],"pins":{},"revoked":[],"redeems":0}`.
+
+Pre-mint keys so they are permanent:
 
 ```bash
-openssl rand -hex 32
+python3 tools/make_keys.py 100 AK
 ```
 
-## Setup (Vercel)
+Panel-minted keys and panel-uploaded cookies are fine for testing, but they live in `/tmp` only.
 
-1. Push this repo to GitHub.
-2. In Vercel: **Add New Project** → import this repo.
-3. Framework preset: **Other** (it's a serverless Python API).
-4. Add the four environment variables above (`TOKEN_SECRET` is mandatory).
-5. Deploy.
+## Troubleshooting
 
-## Pre-minting keys (permanent)
-
-Keys minted via the owner panel live in the instance and reset on redeploy. For permanent keys, generate them into the repo before deploying:
-
-```bash
-python3 tools/make_keys.py            # 10 keys, AK prefix
-python3 tools/make_keys.py 50 KEY     # 50 keys, KEY prefix
-```
-
-## Stock cookies
-
-Paste cookies via the owner panel (ephemeral on Vercel), or bake them in permanently by placing them in `storage/stock.json` before deploying.
-
-## API endpoints
-
-- `POST /api/login` — owner login
-- `POST /api/redeem` — redeem a key, returns `{links: {pc, mobile, tv}}`
-- `POST /api/admin/upload` — add cookies to stock
-- `POST /api/admin/mint` — mint keys (panel)
-- `POST /api/admin/revoke` — revoke a key
-- `GET /api/admin/keys` — list keys + pin status
-- `GET /api/admin/stats` — stock / key stats
-- `POST /api/purge` — purge dead cookies (admin)
-- `GET /api/admin/check` — check admin session
+- **"Not Found" on the homepage** — the deploy is missing the site routing. Confirm `vercel.json` contains the `builds` block with `includeFiles` and the catch-all route, then redeploy.
+- **"UI files missing"** — `site/` was not bundled. `includeFiles` must list `site/**`.
+- **Owner panel says failed / unauthorized** — `TOKEN_SECRET` changed or was not set, so the old session cookie no longer validates. Sign in again.
+- **No working cookies / no stock** — add cookies in the panel, or put them in `storage/stock.json` and redeploy.
