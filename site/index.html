@@ -5,13 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aim Keys — Redeem</title>
 <style>
-:root{--bg:#0b0f17;--card:#101725;--border:#1e2940;--accent:#ff2d55;--gold:#f5c518;--txt:#e8eAF0;--mut:#8b94a7}
+:root{--bg:#0b0f17;--card:#101725;--border:#1e2940;--accent:#ff2d55;--gold:#f5c518;--ok:#3ddc84;--txt:#e8eaf0;--mut:#8b94a7}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:radial-gradient(1200px 600px at 50% -10%,#1a2240 0%,var(--bg) 60%);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px}
-.logo{font-size:2.2rem;font-weight:800;letter-spacing:.5px;margin-top:8px}
-.logo b{color:var(--accent)}
-.sub{color:var(--mut);margin:6px 0 28px;font-size:.95rem}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:28px;width:100%;max-width:430px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+body{background:#0b0f17;color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px;overflow-x:hidden}
+
+/* animated background */
+.bg{position:fixed;inset:0;z-index:-2;background:radial-gradient(1200px 600px at 50% -10%,#1a2240 0%,#0b0f17 60%)}
+.orb{position:absolute;border-radius:50%;filter:blur(80px);opacity:.45;animation:float 18s ease-in-out infinite}
+.orb.a{width:340px;height:340px;background:#ff2d55;top:-80px;left:-60px}
+.orb.b{width:280px;height:280px;background:#f5c518;bottom:-60px;right:-40px;animation-delay:-6s}
+.orb.c{width:220px;height:220px;background:#3ddc84;top:40%;left:55%;animation-delay:-12s;opacity:.25}
+@keyframes float{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(40px,-30px) scale(1.1)}66%{transform:translate(-30px,20px) scale(.95)}}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(600px 500px at 50% 0%,#000 30%,transparent 80%)}
+
+.logo{font-size:2.4rem;font-weight:900;letter-spacing:1px;margin-top:8px;position:relative}
+.logo b{color:var(--accent);background:linear-gradient(135deg,#ff2d55,#f5c518);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.sub{color:var(--mut);margin:6px 0 26px;font-size:.95rem}
+.card{background:rgba(16,23,37,.85);border:1px solid var(--border);border-radius:16px;padding:28px;width:100%;max-width:460px;box-shadow:0 20px 70px rgba(0,0,0,.6);backdrop-filter:blur(10px);position:relative}
 label{display:block;font-size:.85rem;color:var(--mut);margin-bottom:8px;letter-spacing:.3px}
 input{width:100%;padding:14px 16px;background:#0a0e16;border:1px solid var(--border);border-radius:10px;color:var(--txt);font-size:1rem;outline:none;transition:border .15s}
 input:focus{border-color:var(--accent)}
@@ -19,24 +29,44 @@ button{width:100%;margin-top:16px;padding:14px;border:none;border-radius:10px;ba
 button:disabled{opacity:.5;cursor:default}
 .result{margin-top:22px;display:none}
 .result.show{display:block}
+
+/* account card */
+.acct{margin-top:14px;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:#0a0e16}
+.acct .head{background:linear-gradient(135deg,#1a2440,#101725);padding:14px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border)}
+.acct .head .avatar{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#f5c518);display:flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:800;color:#0a0e16;flex-shrink:0}
+.acct .head .who{min-width:0}
+.acct .head .who .mail{font-weight:700;word-break:break-all}
+.acct .head .who .status{font-size:.72rem;color:var(--mut);margin-top:2px}
+.acct .body{padding:8px 16px}
+.acct .ln{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px dashed #1a2338;font-size:.9rem}
+.acct .ln:last-child{border-bottom:none}
+.acct .ln .k{color:var(--mut)}
+.acct .ln .v{font-weight:600;text-align:right;max-width:65%;word-break:break-word}
+.pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:.72rem;font-weight:700}
+.pill.yes{background:#122a1c;color:var(--ok)}
+.pill.no{background:#2a1218;color:#ff5c5c}
+.prof{display:inline-block;background:#1a2440;border:1px solid var(--border);color:var(--txt);padding:2px 9px;border-radius:20px;font-size:.76rem;margin:2px 2px 0 0}
+
 .links{display:flex;flex-direction:column;gap:10px;margin-top:14px}
 .links a{display:block;background:#0a0e16;border:1px solid var(--border);border-radius:10px;padding:13px 16px;color:var(--gold);text-decoration:none;font-weight:600;word-break:break-all;transition:border .15s}
 .links a:hover{border-color:var(--gold)}
 .msg{font-size:.9rem;color:var(--mut);margin-top:8px;text-align:center}
 .msg.err{color:#ff5c5c}
 .msg.ok{color:#3ddc84}
-.admin{font-size:.8rem;color:var(--mut);margin-top:14px;text-align:center}
+.admin{font-size:.8rem;color:var(--mut);margin-top:16px;text-align:center}
 .admin a{color:var(--accent);text-decoration:none}
 </style>
 </head>
 <body>
+<div class="bg"><div class="grid"></div><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
 <div class="logo">Aim <b>Keys</b></div>
-<div class="sub">Redeem your key → watch links</div>
+<div class="sub">Redeem your key → your account + watch links</div>
 <div class="card">
   <label for="key">License key</label>
   <input id="key" placeholder="AK-XXXX-XXXX-XXXX-XXXX" autocomplete="off">
   <button id="go">Redeem</button>
   <div class="result" id="result">
+    <div class="acct" id="acct" style="display:none"></div>
     <div class="links">
       <a id="pc" target="_blank">💻 PC Link</a>
       <a id="mobile" target="_blank">📱 Mobile Link</a>
@@ -48,6 +78,45 @@ button:disabled{opacity:.5;cursor:default}
 <div class="admin"><a href="/admin.html">Owner panel</a></div>
 <script>
 const go=document.getElementById('go'),key=document.getElementById('key');
+
+function yn(v){ if(v===true) return '<span class="pill yes">Yes ✅</span>'; if(v===false) return '<span class="pill no">No ❌</span>'; return '<span class="pill">?</span>'; }
+function q(v){ return (v===undefined||v===null||v===''||v==='?') ? '?' : v; }
+function emojiFor(cc){ try{ const c=String(cc).toUpperCase(); if(c.length===2) return String.fromCodePoint(...[...c].map(x=>0x1F1E6+(x.charCodeAt(0)-65))); }catch(e){} return ''; }
+
+function renderAcct(a){
+  const box=document.getElementById('acct');
+  if(!a){ box.style.display='none'; return; }
+  const cc = a.country_code||'';
+  const flag = emojiFor(cc);
+  const countryStr = flag ? (flag+' '+q(a.country)) : q(a.country);
+  const who = q(a.email);
+  const initial = (who && who[0] && who!=='?') ? who[0].toUpperCase() : 'N';
+  const profs = (a.profiles&&a.profiles.length) ? a.profiles.map(p=>`<span class="prof">${p}</span>`).join('') : '<span class="prof">?</span>';
+  const lines = [
+    ['📧 Email', who, false],
+    ['📞 Phone', q(a.phone), false],
+    ['🌍 Country', countryStr, false],
+    ['📦 Plan', q(a.plan), false],
+    ['Ad Plan', yn(a.ads), false],
+    ['📺 Quality', q(a.quality), false],
+    ['👥 Max Streams', q(a.streams), false],
+    ['👤 Profiles', profs, true],
+    ['🛡️ Status', q(a.status), false],
+    ['On Hold', yn(a.on_hold), false],
+    ['🗓️ Member Since', q(a.member_since), false],
+    ['💳 Payment', q(a.payment), false],
+    ['⏳ Next Billing', q(a.next_billing), false],
+    ['➕ Extra Members', (typeof a.extra_members==='number'? a.extra_members : q(a.extra_members)), false],
+  ];
+  let body='';
+  lines.forEach(([label,val,html])=>{
+    const v = html ? val : `<span>${val}</span>`;
+    body += `<div class="ln"><span class="k">${label}</span><span class="v">${v}</span></div>`;
+  });
+  box.innerHTML = `<div class="head"><div class="avatar">${initial}</div><div class="who"><div class="mail">${who}</div><div class="status">${q(a.status)}</div></div></div><div class="body">${body}</div>`;
+  box.style.display='block';
+}
+
 go.onclick=async()=>{
   const k=key.value.trim();
   if(!k){return}
@@ -56,13 +125,15 @@ go.onclick=async()=>{
   go.disabled=false;
   const msg=document.getElementById('msg');
   const result=document.getElementById('result');
-  if(!res){msg.textContent='network error';msg.className='msg err';result.classList.add('show');return}
+  const acct=document.getElementById('acct');
+  if(!res){msg.textContent='network error';msg.className='msg err';result.classList.add('show');acct.style.display='none';['pc','mobile','tv'].forEach(x=>document.getElementById(x).style.display='none');return}
   const data=await res.json();
-  if(!data.ok){result.classList.add('show');msg.textContent=data.err||'failed';msg.className='msg err';document.getElementById('pc').style.display='none';document.getElementById('mobile').style.display='none';document.getElementById('tv').style.display='none';return}
+  if(!data.ok){result.classList.add('show');msg.textContent=data.err||'failed';msg.className='msg err';acct.style.display='none';['pc','mobile','tv'].forEach(x=>document.getElementById(x).style.display='none');return}
   document.getElementById('pc').href=data.links.pc;
   document.getElementById('mobile').href=data.links.mobile;
   document.getElementById('tv').href=data.links.tv;
   ['pc','mobile','tv'].forEach(x=>document.getElementById(x).style.display='block');
+  renderAcct(data.account);
   msg.textContent='Key redeemed. Links ready.';
   msg.className='msg ok';
   result.classList.add('show');
