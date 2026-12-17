@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, sqlite3, re, urllib.parse, time, threading, hmac, hashlib, random, secrets, base64
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, redirect
 import requests
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -180,8 +180,7 @@ def get_stock():
 
 
 def get_meta():
-    return _norm_meta(_read("meta.json", SEED_META, {})
-                      if False else _read("meta.json", SEED_META, {}))
+    return _norm_meta(_read("meta.json", SEED_META, {}))
 
 
 def save_stock(s):
@@ -316,6 +315,9 @@ def home():
 @app.route("/admin", methods=["GET"])
 @app.route("/admin.html", methods=["GET"])
 def admin_page():
+    # FIX #3: guard the admin page itself, not just the API.
+    if not admin_session():
+        return redirect("/?admin=login", code=302)
     return _page("admin.html")
 
 
@@ -328,12 +330,18 @@ def _sign(v):
     return hmac.new(TOKEN_SECRET.encode(), v.encode(), hashlib.sha256).hexdigest()
 
 
+def _session_token():
+    # FIX #3: time-bound session token so a static cookie can't be forged/replayed forever.
+    hour = int(time.time()) // 3600
+    return _sign(f"{ADMIN_USER}:{hour}")
+
+
 def admin_session():
-    return request.cookies.get("ak_admin") == _sign(ADMIN_USER)
+    return request.cookies.get("ak_admin") == _session_token()
 
 
 def set_admin(resp):
-    resp.set_cookie("ak_admin", _sign(ADMIN_USER), httponly=True, samesite="Lax", max_age=60*60*12)
+    resp.set_cookie("ak_admin", _session_token(), httponly=True, samesite="Lax", max_age=60*60*12)
     return resp
 
 
