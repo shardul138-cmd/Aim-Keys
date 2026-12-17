@@ -27,7 +27,9 @@ SEED_META = os.path.join(BASE, "storage", "meta.json")
 # persistent backends
 KV_URL = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL") or ""
 KV_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN") or ""
-GH_TOKEN = os.environ.get("GITHUB_TOKEN") or ""
+# GitHub storage token — set as GITHUB_TOKEN (or GH_PAT) env var on Vercel.
+# Not baked into source: add it in Vercel → Settings → Environment Variables.
+GH_TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_PAT") or ""
 GH_REPO = os.environ.get("GITHUB_REPO", "shardul138-cmd/Aim-Keys")
 GH_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
 
@@ -35,6 +37,8 @@ _lock = threading.Lock()
 
 
 def _backend():
+    # Prefer KV, then GitHub. GitHub is the reliable persistent default
+    # for serverless where /tmp does not survive between invocations.
     if KV_URL and KV_TOKEN:
         return "kv"
     if GH_TOKEN:
@@ -87,7 +91,7 @@ def _kv_set(name, text):
     except Exception:
         return False
 
-# ── GitHub repo storage (fallback, no extra account needed) ─────
+# ── GitHub repo storage (persistent default on Vercel) ──────────
 def _gh_headers():
     return {
         "Authorization": "Bearer " + GH_TOKEN,
@@ -112,7 +116,7 @@ def _gh_get(name):
 
 def _gh_set(name, text):
     cur = _gh_get(name)
-    for _ in range(2):
+    for _ in range(3):
         body = {
             "message": f"update storage/{name} [skip ci]",
             "content": base64.b64encode(text.encode("utf-8")).decode(),
