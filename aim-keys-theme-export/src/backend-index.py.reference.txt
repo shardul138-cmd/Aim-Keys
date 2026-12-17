@@ -1,0 +1,80 @@
+# ============================================================================
+# api/index.py — ANNOTATED REFERENCE COPY (READ-ONLY)
+# ============================================================================
+#
+# This file is a documentation reference for the theme redesign. It is NOT the
+# live backend and must NEVER be used to replace api/index.py.
+#
+# Purpose: shows Claude which backend endpoints exist, what they do, and what
+# data shapes the redesigned frontend must interact with. The visual redesign
+# must NOT modify any of this logic.
+#
+# IMPORTANT: this is a trimmed, annotated summary. The live file contains the
+# full implementation (auth, storage backend, NFToken minting, account capture).
+# Do not copy this reference back into the repo.
+# ============================================================================
+
+# --- Imports ----------------------------------------------------------------
+import json, os, sqlite3, re, urllib.parse, time, threading
+import hmac, hashlib, random, secrets, base64
+from flask import Flask, request, jsonify
+import requests
+import urllib3
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+# --- Config (from environment variables — NEVER hardcode real values) --------
+ADMIN_USER  = os.environ.get("ADMIN_USER",  "…")   # owner-panel username
+ADMIN_PASS  = os.environ.get("ADMIN_PASS",  "…")   # owner-panel password
+SITE_NAME   = os.environ.get("SITE_NAME",   "Aim Keys")
+TOKEN_SECRET= os.environ.get("TOKEN_SECRET","…")   # HMAC secret (sessions, NFToken)
+GITHUB_TOKEN= os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_PAT")
+
+# --- Persistent storage backend ----------------------------------------------
+# Storage strategy (in order of preference):
+#   1. Upstash/Vercel KV (if UPSTASH_REDIS_REST_URL + _TOKEN set)
+#   2. GitHub API (storage/stock.json + storage/meta.json via GITHUB_TOKEN)
+#   3. /tmp filesystem (ephemeral fallback — data lost on cold start)
+# The frontend never needs to know which backend is active.
+
+# --- Session auth -----------------------------------------------------------
+# Admin login sets a SIGNED, TIME-BOUND httpOnly cookie (HMAC over payload +
+# expiry). It is NOT a static forgeable cookie.
+#   POST /api/login         {user, pass}          -> {ok:true} + Set-Cookie
+#   GET  /api/admin/check   (session + admin_session() guard)
+
+# --- Public routes -----------------------------------------------------------
+#   GET  /                 serves site/index.html
+#   GET  /admin            serves site/admin.html (redirects to /?admin=login
+#                           when no valid session)
+#   POST /api/redeem       {key}                 -> {ok, links{pc,mobile,tv}, account{...}}
+#   GET  /api/health       diagnostics, auth-free
+
+# --- Admin routes (all guarded by admin_session()) ---------------------------
+#   GET  /api/admin/stats     -> {ok, stock, keys_total, keys_revoked, redeems}
+#   GET  /api/admin/keys      -> {ok, keys:[{key,pinned,revoked,...}]}
+#   POST /api/admin/mint      {n, prefix}         -> {ok, keys:[...]}
+#   POST /api/admin/revoke    {key}               -> {ok}
+#   POST /api/admin/upload    {text}              -> {ok, added, total}
+#   POST /api/purge                                   -> {ok, purged, remaining}
+#   GET  /api/admin/stock     -> {ok, cookies:[{id, masked, working}]}
+#   POST /api/admin/check_cookie   {cookie}       -> {ok, working}
+#   POST /api/admin/replace_cookie {cookie}       -> {ok, links{pc,mobile,tv}}
+
+# --- NFToken minting (critical business logic — DO NOT TOUCH) ----------------
+#   build_links(tok) -> {pc, mobile, tv} Netflix nftoken URLs
+#   A valid working cookie is used to mint a new NFToken; the token is embedded
+#   in the returned links. The redesign only DISPLAYS these links; it never
+#   generates them.
+
+# --- Account capture (critical — DO NOT TOUCH) ------------------------------
+#   account_details() scrapes Netflix's undocumented mobile/web client API and
+#   returns a dict; any field Netflix does not expose is sent as "?".
+#   Returned keys (best-effort): email, phone, country, plan, ads, quality,
+#   max_streams, profiles, status, on_hold, member_since, payment,
+#   next_billing, extra_members.
+#   The redesigned frontend must render this dict dynamically and show
+#   '?' / '—' for empty/missing values.
+
+# --- 404 handler ------------------------------------------------------------
+#   @app.errorhandler(404): /api/* paths return {ok:false}; everything else
+#   returns a page. This is why an unknown endpoint yields {ok:false} silently.
