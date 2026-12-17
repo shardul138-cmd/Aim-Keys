@@ -287,7 +287,7 @@ def parse_stock(text):
             out.append(parts[6])
     if out:
         return out
-    for part in re.split(r";\n", wext):
+    for part in re.split(r";\n", text):
         part = part.strip()
         if "=" in part:
             k, _, v = part.partition("=")
@@ -317,8 +317,8 @@ def home():
 @app.route("/admin", methods=["GET"])
 @app.route("/admin.html", methods=["GET"])
 def admin_page():
-    if not admin_session():
-        return redirect("/?admin=login", code=302)
+    # Always serve the admin page. Its own script shows the login card
+    # unless a valid session cookie is present. Do NOT redirect away here.
     return _page("admin.html")
 
 
@@ -468,7 +468,6 @@ def replace_cookie():
                 if cookie in stock:
                     stock.remove(cookie)
         save_stock(stock)
-        # hand the customer a fresh token from the best working cookie left
         tok = None
         for c in list(stock):
             t = gen_nftoken(c)
