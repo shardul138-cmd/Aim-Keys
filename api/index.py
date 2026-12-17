@@ -438,7 +438,7 @@ def upload():
         ok = save_stock(stock)
     log_stat("stock_add", len(stock) - before)
     if not ok:
-        return jsonify({"ok": False, "err": "storage write failed"}), 500
+        return jsonify({"ok": False, "err": "storage write failed", "hint": _storage_hint()}), 500
     return jsonify({"ok": True, "added": len(stock) - before, "total": len(stock), "storage": _backend()})
 
 
@@ -464,7 +464,7 @@ def mint():
         ok = save_meta(meta)
     log_stat("mint", n)
     if not ok:
-        return jsonify({"ok": False, "err": "storage write failed"}), 500
+        return jsonify({"ok": False, "err": "storage write failed", "hint": _storage_hint()}), 500
     return jsonify({"ok": True, "keys": made, "storage": _backend()})
 
 
@@ -504,7 +504,7 @@ def revoke():
         ok = save_meta(meta)
     log_stat("revoke", key)
     if not ok:
-        return jsonify({"ok": False, "err": "storage write failed"}), 500
+        return jsonify({"ok": False, "err": "storage write failed", "hint": _storage_hint()}), 500
     return jsonify({"ok": True})
 
 
@@ -531,6 +531,31 @@ def stats():
 @app.route("/api/admin/check", methods=["GET"])
 def check():
     return jsonify({"ok": admin_session()})
+
+
+@app.route("/api/health", methods=["GET"])
+def health():
+    # Unauthenticated diagnostics: tells you which storage backend is active
+    # and whether writes will persist. No secrets are exposed.
+    b = _backend()
+    return jsonify({
+        "ok": True,
+        "storage": b,
+        "persistent": b in ("kv", "github"),
+        "gh_repo": GH_REPO,
+        "gh_branch": GH_BRANCH,
+        "gh_token_set": bool(GH_TOKEN),
+        "kv_configured": bool(KV_URL and KV_TOKEN),
+    })
+
+
+def _storage_hint():
+    b = _backend()
+    if b == "tmp":
+        return "No persistent backend configured. Set GITHUB_TOKEN (or KV_REST_API_URL/KV_REST_API_TOKEN) in Vercel → Settings → Environment Variables, then redeploy."
+    if b == "github":
+        return "GitHub storage is configured but the write failed. Check that the token has Contents: Read and Write on the repo, is not expired/revoked, and that GITHUB_REPO/GITHUB_BRANCH are correct."
+    return "KV storage is configured but the write failed. Check KV_REST_API_URL and KV_REST_API_TOKEN."
 
 
 @app.route("/api/purge", methods=["POST"])
