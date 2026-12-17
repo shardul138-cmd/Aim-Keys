@@ -27,6 +27,8 @@ SEED_META = os.path.join(BASE, "storage", "meta.json")
 # persistent backends
 KV_URL = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL") or ""
 KV_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN") or ""
+# GitHub storage token — set as GITHUB_TOKEN (or GH_PAT) env var on Vercel.
+# Not baked into source: add it in Vercel → Settings → Environment Variables.
 GH_TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_PAT") or ""
 GH_REPO = os.environ.get("GITHUB_REPO", "shardul138-cmd/Aim-Keys")
 GH_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
@@ -60,7 +62,7 @@ def _save(path, obj):
         json.dump(obj, f)
     os.replace(tmp, path)
 
-# ── Upstash / Vercel KV REST ────────────────────────────────────
+
 def _kv_get(name):
     try:
         r = requests.get(
@@ -87,7 +89,7 @@ def _kv_set(name, text):
     except Exception:
         return False
 
-# ── GitHub repo storage ─────────────────────────────────────────
+
 def _gh_headers():
     return {
         "Authorization": "Bearer " + GH_TOKEN,
@@ -258,44 +260,6 @@ def build_links(tok):
     }
 
 
-def account_details(cookie):
-    """Best-effort account metadata from Netflix's client API.
-    Returns only what Netflix actually exposes; unknown fields come back as None."""
-    out = {}
-    if not cookie:
-        return out
-    c = urllib.parse.unquote(str(cookie))
-    headers = dict(_IOS_HEADERS)
-    headers["Cookie"] = f"NetflixId={c}"
-    try:
-        params = {"path": '["profilesList","summary"]', "pathFormat": "graph", "responseFormat": "json"}
-        r = requests.get("https://ios.prod.ftl.netflix.com/iosui/user/15.48", params=params, headers=headers, timeout=12)
-        if r.status_code == 200:
-            v = (r.json().get("value") or {})
-            pl = v.get("profilesList") or {}
-            profs = pl.get("profiles") or []
-            summ = v.get("summary") or {}
-            out["profiles"] = [p.get("profileName") for p in profs if p.get("profileName")]
-            out["num_profiles"] = len(out["profiles"])
-            st = summ.get("membershipStatus") or summ.get("status")
-            out["status"] = st
-            out["plan"] = summ.get("planName") or summ.get("plan")
-            out["country"] = summ.get("countryOfSignup") or summ.get("country")
-            out["email"] = summ.get("email")
-            out["phone"] = summ.get("phoneNumber") or summ.get("phone")
-            out["payment"] = summ.get("paymentMethod")
-            out["member_since"] = summ.get("memberSince") or summ.get("memberSinceDate")
-            out["next_billing"] = summ.get("nextBillingDate") or summ.get("renewalDate")
-            out["max_streams"] = summ.get("maxStreams") or summ.get("streams")
-            out["quality"] = summ.get("videoQuality") or summ.get("quality")
-            out["ads"] = summ.get("adSupported") or summ.get("ads")
-            out["on_hold"] = summ.get("onHold")
-            out["extra_members"] = summ.get("extraMembers")
-    except Exception:
-        pass
-    return out
-
-
 def parse_stock(text):
     text = (text or "").strip()
     out = []
@@ -323,7 +287,7 @@ def parse_stock(text):
             out.append(parts[6])
     if out:
         return out
-    for part in re.split(r"[;\n]", text):
+    for part in re.split(r";\n", wext):
         part = part.strip()
         if "=" in part:
             k, _, v = part.partition("=")
@@ -345,13 +309,13 @@ def _page(name):
                 500, {"Content-Type": "text/html; charset=utf-8"})
 
 
-@app.route("/")
+@app.route("/", methods=["GET"])
 def home():
     return _page("index.html")
 
 
-@app.route("/admin")
-@app.route("/admin.html")
+@app.route("/admin", methods=["GET"])
+@app.route("/admin.html", methods=["GET"])
 def admin_page():
     if not admin_session():
         return redirect("/?admin=login", code=302)
@@ -379,6 +343,13 @@ def admin_session():
 def set_admin(resp):
     resp.set_cookie("ak_admin", _session_token(), httponly=True, samesite="Lax", max_age=60*60*12)
     return resp
+
+
+def _mask(v):
+    v = str(v or "")
+    if len(v) <= 12:
+        return v[:3] + "***"
+    return v[:8] + "***" + v[-4:]
 
 
 @app.route("/api/login", methods=["POST"])
@@ -414,7 +385,7 @@ def redeem():
                 meta["redeems"] = meta.get("redeems", 0) + 1
                 save_meta(meta)
                 log_stat("redeem_pinned", key)
-                return jsonify({"ok": True, "links": build_links(t), "account": account_details(pinned), "reused": True})
+                return jsonify({"ok": True, "links": build_links(t), "reused": True})
 
         stock = get_stock()
         if not stock:
@@ -449,7 +420,68 @@ def redeem():
         meta["redeems"] = meta.get("redeems", 0) + 1
         save_meta(meta)
         log_stat("redeem_new", key)
-        return jsonify({"ok": True, "links": build_links(tok), "account": account_details(chosen), "reused": False})
+        return jsonify({"ok": True, "links": build_links(tok), "reused": False})
+
+
+@app.route("/api/admin/stock", methods=["GET"])
+def admin_stock():
+    if not admin_session():
+        return jsonify({"ok": False}), 401
+    out = []
+    for i, c in enumerate(get_stock()):
+        out.append({"id": i, "value": c, "masked": _mask(c)})
+    return jsonify({"ok": True, "stock": out})
+
+
+@app.route("/api/admin/check_cookie", methods=["POST"])
+def check_cookie():
+    if not admin_session():
+        return jsonify({"ok": False, "err": "unauthorized"}), 401
+    d = request.get_json(force=True, silent=True) or {}
+    cookie = d.get("cookie") or d.get("value") or ""
+    if not cookie:
+        return jsonify({"ok": False, "err": "no cookie"}), 400
+    working = gen_nftoken(cookie) is not None
+    if not working:
+        with _lock:
+            stock = get_stock()
+            if cookie in stock:
+                stock.remove(cookie)
+                save_stock(stock)
+    return jsonify({"ok": True, "working": working})
+
+
+@app.route("/api/admin/replace_cookie", methods=["POST"])
+def replace_cookie():
+    if not admin_session():
+        return jsonify({"ok": False, "err": "unauthorized"}), 401
+    d = request.get_json(force=True, silent=True) or {}
+    cookie = d.get("cookie") or d.get("value") or ""
+    with _lock:
+        stock = get_stock()
+        if cookie:
+            try:
+                idx = int(d.get("id"))
+                if 0 <= idx < len(stock) and stock[idx] == cookie:
+                    stock.pop(idx)
+            except Exception:
+                if cookie in stock:
+                    stock.remove(cookie)
+        save_stock(stock)
+        # hand the customer a fresh token from the best working cookie left
+        tok = None
+        for c in list(stock):
+            t = gen_nftoken(c)
+            if t:
+                tok = t
+                break
+            else:
+                if c in stock:
+                    stock.remove(c)
+        save_stock(stock)
+    if not tok:
+        return jsonify({"ok": False, "err": "no working cookies left"}), 503
+    return jsonify({"ok": True, "links": build_links(tok)})
 
 
 @app.route("/api/admin/upload", methods=["POST"])
@@ -564,91 +596,6 @@ def check():
     return jsonify({"ok": admin_session()})
 
 
-@app.route("/api/admin/stock", methods=["GET"])
-def admin_stock():
-    if not admin_session():
-        return jsonify({"ok": False}), 401
-    stock = get_stock()
-    out = []
-    for i, c in enumerate(stock):
-        masked = (str(c)[:8] + "..." + str(c)[-6:]) if len(str(c)) > 20 else str(c[:10]) + "..."
-        out.append({"id": i, "value": c, "masked": masked})
-    return jsonify({"ok": True, "stock": out})
-
-
-@app.route("/api/admin/check_cookie", methods=["POST"])
-def check_cookie():
-    if not admin_session():
-        return jsonify({"ok": False, "err": "unauthorized"}), 401
-    d = request.get_json(force=True, silent=True) or {}
-    c = d.get("cookie") or d.get("value")
-    idx = d.get("id")
-    if not c:
-        return jsonify({"ok": False, "err": "no cookie"}), 400
-    t = gen_nftoken(c, timeout=12)
-    working = bool(t)
-    if not working and idx is not None and isinstance(idx, int):
-        with _lock:
-            stock = get_stock()
-            if 0 <= idx < len(stock) and stock[idx] == c:
-                stock.pop(idx)
-                save_stock(stock)
-    return jsonify({"ok": True, "working": working})
-
-
-@app.route("/api/admin/replace_cookie", methods=["POST"])
-def replace_cookie():
-    if not admin_session():
-        return jsonify({"ok": False, "err": "unauthorized"}), 401
-    d = request.get_json(force=True, silent=True) or {}
-    old = d.get("cookie") or d.get("value")
-    idx = d.get("id")
-    key = (d.get("key") or "").strip()
-    with _lock:
-        meta = get_meta()
-        stock = get_stock()
-        # remove the dead cookie
-        if old:
-            if old in stock:
-                stock.remove(old)
-            if key:
-                pins = meta.get("pins", {})
-                if pins.get(key) == old:
-                    pins.pop(key, None)
-                    meta["pins"] = pins
-        elif idx is not None and isinstance(idx, int) and 0 <= idx < len(stock):
-            stock.pop(idx)
-        save_stock(stock)
-        # pick a fresh working cookie
-        tok = None
-        chosen = None
-        dead = []
-        idxs = list(range(len(stock)))
-        random.shuffle(idxs)
-        for i in idxs:
-            t = gen_nftoken(stock[i], timeout=12)
-            if t:
-                tok = t
-                chosen = stock[i]
-                break
-            else:
-                dead.append(i)
-        if dead:
-            for i in sorted(dead, reverse=True):
-                stock.pop(i)
-            if chosen and chosen in stock:
-                stock.remove(chosen)
-            save_stock(stock)
-        if not tok:
-            save_meta(meta)
-            return jsonify({"ok": False, "err": "no working cookies to replace with"}), 503
-        if key:
-            meta["pins"][key] = chosen
-        save_meta(meta)
-    log_stat("replace_cookie", key or "")
-    return jsonify({"ok": True, "links": build_links(tok)})
-
-
 @app.route("/api/health", methods=["GET"])
 def health():
     b = _backend()
@@ -666,9 +613,9 @@ def health():
 def _storage_hint():
     b = _backend()
     if b == "tmp":
-        return "No persistent backend configured. Set GITHUB_TOKEN in Vercel → Settings → Environment Variables, then redeploy."
+        return "No persistent backend configured. Set GITHUB_TOKEN (or KV_REST_API_URL/KV_REST_API_TOKEN) in Vercel → Settings → Environment Variables, then redeploy."
     if b == "github":
-        return "GitHub storage is configured but the write failed. Check the token has Contents read/write and is not expired."
+        return "GitHub storage is configured but the write failed. Check that the token has Contents: Read and Write on the repo, is not expired/revoked, and that GITHUB_REPO/GITHUB_BRANCH are correct."
     return "KV storage is configured but the write failed. Check KV_REST_API_URL and KV_REST_API_TOKEN."
 
 
