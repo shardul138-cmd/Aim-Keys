@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, sqlite3, re, urllib.parse, time, threading, hmac, hashlib, random, secrets
+import json, os, sqlite3, re, urllib.parse, time, threading, hmac, hashlib, random, secrets, base64
 from flask import Flask, request, jsonify
 import requests
 import urllib3
@@ -21,12 +21,26 @@ try:
 except Exception:
     pass
 DB_PATH = os.path.join(STORAGE, "data.db")
-STOCK_JSON = os.path.join(STORAGE, "stock.json")
-META_JSON = os.path.join(STORAGE, "meta.json")
 SEED_STOCK = os.path.join(BASE, "storage", "stock.json")
 SEED_META = os.path.join(BASE, "storage", "meta.json")
 
+# persistent backends
+KV_URL = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL") or ""
+KV_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN") or ""
+GH_TOKEN = os.environ.get("GITHUB_TOKEN") or ""
+GH_REPO = os.environ.get("GITHUB_REPO", "shardul138-cmd/Aim-Keys")
+GH_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
+
 _lock = threading.Lock()
+
+
+def _backend():
+    if KV_URL and KV_TOKEN:
+        return "kv"
+    if GH_TOKEN:
+        return "github"
+    return "tmp"
+
 
 def _load(path, default):
     try:
@@ -34,6 +48,7 @@ def _load(path, default):
             return json.load(f)
     except Exception:
         return default
+
 
 def _save(path, obj):
     try:
@@ -45,28 +60,137 @@ def _save(path, obj):
         json.dump(obj, f)
     os.replace(tmp, path)
 
-def _seed(path, dest, default):
-    if os.path.exists(dest):
-        return
-    data = _load(path, default)
+# ── Upstash / Vercel KV REST ────────────────────────────────────
+def _kv_get(name):
     try:
-        _save(dest, data)
+        r = requests.get(
+            KV_URL.rstrip("/") + "/get/" + urllib.parse.quote(name),
+            headers={"Authorization": "Bearer " + KV_TOKEN},
+            timeout=10,
+        )
+        if r.status_code == 200:
+            return (r.json() or {}).get("result")
     except Exception:
         pass
+    return None
+
+
+def _kv_set(name, text):
+    try:
+        r = requests.post(
+            KV_URL.rstrip("/") + "/set/" + urllib.parse.quote(name),
+            data=text.encode("utf-8"),
+            headers={"Authorization": "Bearer " + KV_TOKEN},
+            timeout=10,
+        )
+        return r.status_code == 200
+    except Exception:
+        return False
+
+# ── GitHub repo storage (fallback, no extra account needed) ─────
+def _gh_headers():
+    return {
+        "Authorization": "Bearer " + GH_TOKEN,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+
+def _gh_get(name):
+    try:
+        r = requests.get(
+            f"https://api.github.com/repos/{GH_REPO}/contents/storage/{name}",
+            headers=_gh_headers(), params={"ref": GH_BRANCH}, timeout=15,
+        )
+        if r.status_code == 200:
+            j = r.json()
+            return base64.b64decode(j.get("content", "")).decode("utf-8"), j.get("sha")
+    except Exception:
+        pass
+    return None
+
+
+def _gh_set(name, text):
+    cur = _gh_get(name)
+    for _ in range(2):
+        body = {
+            "message": f"update storage/{name} [skip ci]",
+            "content": base64.b64encode(text.encode("utf-8")).decode(),
+            "branch": GH_BRANCH,
+        }
+        if cur and cur[1]:
+            body["sha"] = cur[1]
+        try:
+            r = requests.put(
+                f"https://api.github.com/repos/{GH_REPO}/contents/storage/{name}",
+                headers=_gh_headers(), json=body, timeout=20,
+            )
+            if r.status_code in (200, 201):
+                return True
+            if r.status_code == 409:  # sha conflict, refetch
+                cur = _gh_get(name)
+                continue
+        except Exception:
+            break
+    return False
+
+
+def _read(name, seed_path, default):
+    b = _backend()
+    text = None
+    if b == "kv":
+        text = _kv_get(name)
+    elif b == "github":
+        got = _gh_get(name)
+        text = got[0] if got else None
+    if text:
+        try:
+            return json.loads(text)
+        except Exception:
+            pass
+    return _load(seed_path, default)
+
+
+def _write(name, obj):
+    b = _backend()
+    if b == "kv":
+        return _kv_set(name, json.dumps(obj))
+    if b == "github":
+        return _gh_set(name, json.dumps(obj))
+    try:
+        _save(os.path.join(STORAGE, name), obj)
+        return True
+    except Exception:
+        return False
+
+
+def _norm_meta(m):
+    if not isinstance(m, dict):
+        m = {}
+    m.setdefault("keys", [])
+    m.setdefault("pins", {})
+    m.setdefault("revoked", [])
+    m.setdefault("redeems", 0)
+    return m
+
 
 def get_stock():
-    _seed(SEED_STOCK, STOCK_JSON, [])
-    return _load(STOCK_JSON, [])
+    s = _read("stock.json", SEED_STOCK, [])
+    return s if isinstance(s, list) else []
+
 
 def get_meta():
-    _seed(SEED_META, META_JSON, {"keys": [], "pins": {}, "revoked": [], "redeems": 0})
-    return _load(META_JSON, {"keys": [], "pins": {}, "revoked": [], "redeems": 0})
+    return _norm_meta(_read("meta.json", SEED_META, {})
+                      if False else _read("meta.json", SEED_META, {}))
+
 
 def save_stock(s):
-    _save(STOCK_JSON, s)
+    return _write("stock.json", s)
+
 
 def save_meta(m):
-    _save(META_JSON, m)
+    return _write("meta.json", _norm_meta(m))
+
 
 try:
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -75,6 +199,7 @@ try:
 except Exception:
     conn = None
 
+
 def log_stat(event, detail=""):
     try:
         if conn:
@@ -82,6 +207,7 @@ def log_stat(event, detail=""):
             conn.commit()
     except Exception:
         pass
+
 
 _IOS_HEADERS = {
     "User-Agent": "Argo/15.48.1 (iPhone; iOS 15.8.5; Scale/2.00)",
@@ -92,6 +218,7 @@ _IOS_HEADERS = {
     "x-netflix.context.app-version": "15.48.1",
 }
 _IOS_PARAMS = {"path": '["account","token","default"]', "pathFormat": "graph", "responseFormat": "json"}
+
 
 def gen_nftoken(cookie, timeout=12):
     if not cookie:
@@ -122,6 +249,7 @@ def gen_nftoken(cookie, timeout=12):
         pass
     return None
 
+
 def build_links(tok):
     q = urllib.parse.quote(tok, safe='')
     return {
@@ -129,6 +257,7 @@ def build_links(tok):
         "mobile": f"https://netflix.com/unsupported?nftoken={q}",
         "tv": f"https://www.netflix.com/tv2?nftoken={q}",
     }
+
 
 def parse_stock(text):
     text = (text or "").strip()
@@ -165,7 +294,9 @@ def parse_stock(text):
                 out.append(v.strip())
     return out
 
+
 app = Flask(__name__, static_folder=SITE_DIR, static_url_path="")
+
 
 def _page(name):
     p = os.path.join(SITE_DIR, name)
@@ -176,28 +307,35 @@ def _page(name):
         return ("<h1>Aim Keys</h1><p>UI files missing. site/ must be bundled via includeFiles in vercel.json.</p>",
                 500, {"Content-Type": "text/html; charset=utf-8"})
 
+
 @app.route("/", methods=["GET"])
 def home():
     return _page("index.html")
+
 
 @app.route("/admin", methods=["GET"])
 @app.route("/admin.html", methods=["GET"])
 def admin_page():
     return _page("admin.html")
 
+
 @app.route("/favicon.ico")
 def favicon():
     return ("", 204)
 
+
 def _sign(v):
     return hmac.new(TOKEN_SECRET.encode(), v.encode(), hashlib.sha256).hexdigest()
+
 
 def admin_session():
     return request.cookies.get("ak_admin") == _sign(ADMIN_USER)
 
+
 def set_admin(resp):
     resp.set_cookie("ak_admin", _sign(ADMIN_USER), httponly=True, samesite="Lax", max_age=60*60*12)
     return resp
+
 
 @app.route("/api/login", methods=["POST"])
 def login():
@@ -205,6 +343,7 @@ def login():
     if d.get("user") == ADMIN_USER and d.get("pass") == ADMIN_PASS:
         return set_admin(jsonify({"ok": True, "site": SITE_NAME}))
     return jsonify({"ok": False, "err": "bad credentials"}), 401
+
 
 @app.route("/api/redeem", methods=["POST"])
 def redeem():
@@ -216,7 +355,7 @@ def redeem():
     with _lock:
         meta = get_meta()
         keys = meta.get("keys", [])
-        entry = next((k for k in keys if k.get("key") == key), None)
+        entry = next((k for k in keys if isinstance(k, dict) and k.get("key") == key), None)
         if not entry:
             return jsonify({"ok": False, "err": "invalid key"}), 404
         if key in meta.get("revoked", []):
@@ -225,6 +364,7 @@ def redeem():
         pins = meta.get("pins", {})
         pinned = pins.get(key)
 
+        # pinned cookie still working -> reuse it, never swap
         if pinned:
             t = gen_nftoken(pinned)
             if t:
@@ -268,6 +408,7 @@ def redeem():
         log_stat("redeem_new", key)
         return jsonify({"ok": True, "links": build_links(tok), "reused": False})
 
+
 @app.route("/api/admin/upload", methods=["POST"])
 def upload():
     if not admin_session():
@@ -282,9 +423,12 @@ def upload():
         for c in cookies:
             if c not in stock:
                 stock.append(c)
-        save_stock(stock)
+        ok = save_stock(stock)
     log_stat("stock_add", len(stock) - before)
-    return jsonify({"ok": True, "added": len(stock) - before, "total": len(stock)})
+    if not ok:
+        return jsonify({"ok": False, "err": "storage write failed"}), 500
+    return jsonify({"ok": True, "added": len(stock) - before, "total": len(stock), "storage": _backend()})
+
 
 @app.route("/api/admin/mint", methods=["POST"])
 def mint():
@@ -305,21 +449,24 @@ def mint():
             made.append(k)
         for k in made:
             meta["keys"].append({"key": k, "made": int(time.time())})
-        meta.setdefault("pins", {})
-        save_meta(meta)
+        ok = save_meta(meta)
     log_stat("mint", n)
-    return jsonify({"ok": True, "keys": made})
+    if not ok:
+        return jsonify({"ok": False, "err": "storage write failed"}), 500
+    return jsonify({"ok": True, "keys": made, "storage": _backend()})
+
 
 @app.route("/api/admin/keys", methods=["GET"])
 def admin_keys():
     if not admin_session():
         return jsonify({"ok": False}), 401
     meta = get_meta()
-    keys = meta.get("keys", [])
     pins = meta.get("pins", {})
     revoked = meta.get("revoked", [])
     out = []
-    for k in keys:
+    for k in meta.get("keys", []):
+        if not isinstance(k, dict):
+            continue
         out.append({
             "key": k.get("key"),
             "made": k.get("made"),
@@ -327,6 +474,7 @@ def admin_keys():
             "pinned": k.get("key") in pins,
         })
     return jsonify({"ok": True, "keys": out})
+
 
 @app.route("/api/admin/revoke", methods=["POST"])
 def revoke():
@@ -336,14 +484,17 @@ def revoke():
     key = (d.get("key") or "").strip()
     with _lock:
         meta = get_meta()
-        if key not in [k.get("key") for k in meta.get("keys", [])]:
+        if key not in [k.get("key") for k in meta.get("keys", []) if isinstance(k, dict)]:
             return jsonify({"ok": False, "err": "not found"}), 404
         if key not in meta.get("revoked", []):
             meta["revoked"].append(key)
         meta.get("pins", {}).pop(key, None)
-        save_meta(meta)
+        ok = save_meta(meta)
     log_stat("revoke", key)
+    if not ok:
+        return jsonify({"ok": False, "err": "storage write failed"}), 500
     return jsonify({"ok": True})
+
 
 @app.route("/api/admin/stats", methods=["GET"])
 def stats():
@@ -351,6 +502,7 @@ def stats():
         return jsonify({"ok": False}), 401
     meta = get_meta()
     stock = get_stock()
+    b = _backend()
     return jsonify({
         "ok": True,
         "stock": len(stock),
@@ -359,11 +511,15 @@ def stats():
         "keys_pinned": len(meta.get("pins", {})),
         "redeems": meta.get("redeems", 0),
         "site": SITE_NAME,
+        "storage": b,
+        "persistent": b in ("kv", "github"),
     })
+
 
 @app.route("/api/admin/check", methods=["GET"])
 def check():
     return jsonify({"ok": admin_session()})
+
 
 @app.route("/api/purge", methods=["POST"])
 def purge():
@@ -382,11 +538,13 @@ def purge():
     log_stat("purge", dead)
     return jsonify({"ok": True, "purged": dead, "remaining": len(keep)})
 
+
 @app.errorhandler(404)
 def not_found(e):
     if request.path.startswith("/api/"):
         return jsonify({"ok": False, "err": "not found"}), 404
     return _page("index.html")
+
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
