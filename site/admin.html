@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aim Keys — Owner Panel</title>
+<style>
+:root{--bg:#0b0f17;--card:#101725;--border:#1e2940;--accent:#ff2d55;--gold:#f5c518;--ok:#3ddc84;--txt:#e8eAF0;--mut:#8b94a7}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:32px 16px;display:flex;flex-direction:column;align-items:center}
+.wrap{width:100%;max-width:720px}
+.logo{font-size:1.6rem;font-weight:800;text-align:center}
+.logo b{color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:18px}
+h2{font-size:1.05rem;margin-bottom:14px;color:var(--gold)}
+label{display:block;font-size:.82rem;color:var(--mut);margin:12px 0 6px}
+input,textarea,select{width:100%;padding:12px;background:#0a0e16;border:1px solid var(--border);border-radius:8px;color:var(--txt);font-size:.95rem;outline:none}
+textarea{min-height:150px;font-family:monospace;resize:vertical}
+button{width:100%;padding:13px;border:none;border-radius:8px;background:linear-gradient(135deg,var(--accent),#c81e42);color:#fff;font-weight:700;cursor:pointer;margin-top:14px}
+button.alt{background:#1a2440;border:1px solid var(--border)}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat div{background:#0a0e16;border:1px solid var(--border);border-radius:8px;padding:14px}
+.stat b{display:block;font-size:1.4rem;color:var(--gold)}
+.stat span{font-size:.75rem;color:var(--mut)}
+.keys{background:#0a0e16;border:1px solid var(--border);border-radius:8px;padding:14px;margin-top:12px;font-family:monospace;font-size:.85rem;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">Aim <b>Keys</b> — Owner Panel</div>
+  <div class="card" id="loginCard">
+    <h2>Login</h2>
+    <label>Username</label><input id="u">
+    <label>Password</label><input id="p" type="password">
+    <button id="login">Sign in</button>
+  </div>
+  <div class="card" id="panelCard" style="display:none">
+    <h2>Stock</h2>
+    <div class="stat" id="stats"></div>
+    <label>Cookies (paste .txt / netscape / json)</label>
+    <textarea id="stock" placeholder="Paste Netflix cookies here..."></textarea>
+    <button id="upload">Add to stock</button>
+    <button class="alt" id="purge">Purge dead cookies</button>
+    <h2 style="margin-top:24px">Mint keys</h2>
+    <label>Count</label><input id="n" type="number" value="1" min="1" max="500">
+    <label>Prefix</label><input id="prefix" value="AK">
+    <button id="mint">Mint keys</button>
+    <div class="keys" id="keysBox"></div>
+  </div>
+</div>
+<script>
+async function j(url, body){const r=await fetch(url,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});return r.json()}
+const login=document.getElementById('login');
+login.onclick=async()=>{const r=await j('/api/login',{user:document.getElementById('u').value,pass:document.getElementById('p').value});if(r.ok){document.getElementById('loginCard').style.display='none';document.getElementById('panelCard').style.display='block';refresh()}else{alert('bad credentials')}};
+async function refresh(){const r=await j('/api/admin/stats');if(r.ok){document.getElementById('stats').innerHTML=
+  '<div><span>Stock cookies</span><b>'+r.stock+'</b></div>'+
+  '<div><span>Keys total</span><b>'+r.keys_total+'</b></div>'+
+  '<div><span>Keys used</span><b>'+r.keys_used+'</b></div>'+
+  '<div><span>Redeems</span><b>'+r.redeems+'</b></div>'}}
+document.getElementById('upload').onclick=async()=>{const r=await j('/api/admin/upload',{text:document.getElementById('stock').value});if(r.ok){alert('Added '+r.added+' cookies. Total '+r.total);document.getElementById('stock').value='';refresh()}else alert('failed: please sign in again')};
+document.getElementById('purge').onclick=async()=>{if(!confirm('Purge dead cookies?'))return;const r=await j('/api/purge');if(r.ok){alert('Purged '+r.purged+' dead. '+r.remaining+' left');refresh()}};
+document.getElementById('mint').onclick=async()=>{const n=parseInt(document.getElementById('n').value)||1;const r=await j('/api/admin/mint',{n,prefix:document.getElementById('prefix').value});if(r.ok){document.getElementById('keysBox').textContent=r.keys.join('\n');refresh()}else alert('failed')};
+(async()=>{const c=await j('/api/admin/check');if(c.ok){document.getElementById('loginCard').style.display='none';document.getElementById('panelCard').style.display='block';refresh()}})();
+</script>
+</body>
+</html>
