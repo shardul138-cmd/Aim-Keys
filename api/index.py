@@ -5,7 +5,7 @@ import requests
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# ─────────────────────────── config ───────────────────────────
+# ────────────────────────── config ──────────────────────────
 ADMIN_USER = os.environ.get("ADMIN_USER", "SusAim69")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "shardul09")
 SITE_NAME = os.environ.get("SITE_NAME", "Aim Keys")
@@ -24,11 +24,8 @@ DB_PATH = os.path.join(STORAGE, "data.db")
 SEED_STOCK = os.path.join(BASE, "storage", "stock.json")
 SEED_META = os.path.join(BASE, "storage", "meta.json")
 
-# persistent backends
 KV_URL = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL") or ""
 KV_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN") or ""
-# GitHub storage token — set as GITHUB_TOKEN (or GH_PAT) env var on Vercel.
-# Not baked into source: add it in Vercel → Settings → Environment Variables.
 GH_TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_PAT") or ""
 GH_REPO = os.environ.get("GITHUB_REPO", "shardul138-cmd/Aim-Keys")
 GH_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
@@ -67,8 +64,7 @@ def _kv_get(name):
     try:
         r = requests.get(
             KV_URL.rstrip("/") + "/get/" + urllib.parse.quote(name),
-            headers={"Authorization": "Bearer " + KV_TOKEN},
-            timeout=10,
+            headers={"Authorization": "Bearer " + KV_TOKEN}, timeout=10,
         )
         if r.status_code == 200:
             return (r.json() or {}).get("result")
@@ -81,9 +77,7 @@ def _kv_set(name, text):
     try:
         r = requests.post(
             KV_URL.rstrip("/") + "/set/" + urllib.parse.quote(name),
-            data=text.encode("utf-8"),
-            headers={"Authorization": "Bearer " + KV_TOKEN},
-            timeout=10,
+            data=text.encode("utf-8"), headers={"Authorization": "Bearer " + KV_TOKEN}, timeout=10,
         )
         return r.status_code == 200
     except Exception:
@@ -91,11 +85,7 @@ def _kv_set(name, text):
 
 
 def _gh_headers():
-    return {
-        "Authorization": "Bearer " + GH_TOKEN,
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
+    return {"Authorization": "Bearer " + GH_TOKEN, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 
 
 def _gh_get(name):
@@ -115,11 +105,7 @@ def _gh_get(name):
 def _gh_set(name, text):
     cur = _gh_get(name)
     for _ in range(3):
-        body = {
-            "message": f"update storage/{name} [skip ci]",
-            "content": base64.b64encode(text.encode("utf-8")).decode(),
-            "branch": GH_BRANCH,
-        }
+        body = {"message": f"update storage/{name} [skip ci]", "content": base64.b64encode(text.encode("utf-8")).decode(), "branch": GH_BRANCH}
         if cur and cur[1]:
             body["sha"] = cur[1]
         try:
@@ -253,11 +239,7 @@ def gen_nftoken(cookie, timeout=12):
 
 def build_links(tok):
     q = urllib.parse.quote(tok, safe='')
-    return {
-        "pc": f"https://netflix.com/?nftoken={q}",
-        "mobile": f"https://netflix.com/unsupported?nftoken={q}",
-        "tv": f"https://www.netflix.com/tv2?nftoken={q}",
-    }
+    return {"pc": f"https://netflix.com/?nftoken={q}", "mobile": f"https://netflix.com/unsupported?nftoken={q}", "tv": f"https://www.netflix.com/tv2?nftoken={q}"}
 
 
 def parse_stock(text):
@@ -305,8 +287,7 @@ def _page(name):
         with open(p, "r", encoding="utf-8") as f:
             return f.read(), 200, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}
     except Exception:
-        return ("<h1>Aim Keys</h1><p>UI files missing. site/ must be bundled via includeFiles in vercel.json.</p>",
-                500, {"Content-Type": "text/html; charset=utf-8"})
+        return ("<h1>Aim Keys</h1><p>UI files missing. site/ must be bundled via includeFiles in vercel.json.</p>", 500, {"Content-Type": "text/html; charset=utf-8"})
 
 
 @app.route("/", methods=["GET"])
@@ -317,8 +298,6 @@ def home():
 @app.route("/admin", methods=["GET"])
 @app.route("/admin.html", methods=["GET"])
 def admin_page():
-    # Always serve the admin page. Its own script shows the login card
-    # unless a valid session cookie is present. Do NOT redirect away here.
     return _page("admin.html")
 
 
@@ -421,6 +400,73 @@ def redeem():
         save_meta(meta)
         log_stat("redeem_new", key)
         return jsonify({"ok": True, "links": build_links(tok), "reused": False})
+
+
+@app.route("/api/redeem/refresh", methods=["POST"])
+def redeem_refresh():
+    d = request.get_json(force=True, silent=True) or {}
+    key = (d.get("key") or "").strip()
+    if not key:
+        return jsonify({"ok": False, "err": "no key"}), 400
+
+    with _lock:
+        meta = get_meta()
+        keys = meta.get("keys", [])
+        entry = next((k for k in keys if isinstance(k, dict) and k.get("key") == key), None)
+        if not entry:
+            return jsonify({"ok": False, "err": "invalid key"}), 404
+        if key in meta.get("revoked", []):
+            return jsonify({"ok": False, "err": "key revoked"}), 403
+
+        pins = meta.get("pins", {})
+        pinned = pins.get(key)
+
+        # pinned cookie still valid -> links working
+        if pinned:
+            t = gen_nftoken(pinned)
+            if t:
+                log_stat("refresh_pinned_ok", key)
+                return jsonify({"ok": True, "working": True, "links": build_links(t)})
+
+        # dead or missing pinned cookie -> replace with a fresh one from stock
+        if pinned:
+            stock = get_stock()
+            if pinned in stock:
+                stock.remove(pinned)
+            save_stock(stock)
+            pins.pop(key, None)
+            meta["pins"] = pins
+            save_meta(meta)
+
+        stock = get_stock()
+        if not stock:
+            return jsonify({"ok": False, "err": "no working cookies left"}), 503
+
+        idxs = list(range(len(stock)))
+        random.shuffle(idxs)
+        tok = None
+        chosen = None
+        dead = []
+        for i in idxs:
+            t = gen_nftoken(stock[i])
+            if t:
+                tok = t
+                chosen = stock[i]
+                break
+            else:
+                dead.append(i)
+        for i in sorted(dead, reverse=True):
+            stock.pop(i)
+        save_stock(stock)
+
+        if not tok:
+            return jsonify({"ok": False, "err": "no working cookies"}), 503
+
+        pins[key] = chosen
+        meta["pins"] = pins
+        save_meta(meta)
+        log_stat("refresh_replaced", key)
+        return jsonify({"ok": True, "working": False, "links": build_links(tok)})
 
 
 @app.route("/api/admin/stock", methods=["GET"])
@@ -541,12 +587,7 @@ def admin_keys():
     for k in meta.get("keys", []):
         if not isinstance(k, dict):
             continue
-        out.append({
-            "key": k.get("key"),
-            "made": k.get("made"),
-            "revoked": k.get("key") in revoked,
-            "pinned": k.get("key") in pins,
-        })
+        out.append({"key": k.get("key"), "made": k.get("made"), "revoked": k.get("key") in revoked, "pinned": k.get("key") in pins})
     return jsonify({"ok": True, "keys": out})
 
 
@@ -575,19 +616,8 @@ def stats():
     if not admin_session():
         return jsonify({"ok": False}), 401
     meta = get_meta()
-    stock = get_stock()
     b = _backend()
-    return jsonify({
-        "ok": True,
-        "stock": len(stock),
-        "keys_total": len(meta.get("keys", [])),
-        "keys_revoked": len(meta.get("revoked", [])),
-        "keys_pinned": len(meta.get("pins", {})),
-        "redeems": meta.get("redeems", 0),
-        "site": SITE_NAME,
-        "storage": b,
-        "persistent": b in ("kv", "github"),
-    })
+    return jsonify({"ok": True, "stock": len(get_stock()), "keys_total": len(meta.get("keys", [])), "keys_revoked": len(meta.get("revoked", [])), "keys_pinned": len(meta.get("pins", {})), "redeems": meta.get("redeems", 0), "site": SITE_NAME, "storage": b, "persistent": b in ("kv", "github")})
 
 
 @app.route("/api/admin/check", methods=["GET"])
@@ -598,15 +628,7 @@ def check():
 @app.route("/api/health", methods=["GET"])
 def health():
     b = _backend()
-    return jsonify({
-        "ok": True,
-        "storage": b,
-        "persistent": b in ("kv", "github"),
-        "gh_repo": GH_REPO,
-        "gh_branch": GH_BRANCH,
-        "gh_token_set": bool(GH_TOKEN),
-        "kv_configured": bool(KV_URL and KV_TOKEN),
-    })
+    return jsonify({"ok": True, "storage": b, "persistent": b in ("kv", "github"), "gh_repo": GH_REPO, "gh_branch": GH_BRANCH, "gh_token_set": bool(GH_TOKEN), "kv_configured": bool(KV_URL and KV_TOKEN)})
 
 
 def _storage_hint():
