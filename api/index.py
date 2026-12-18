@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, sqlite3, re, urllib.parse, time, threading, hmac, hashlib, random, secrets, base64
-from flask import Flask, request, jsonify, redirect
+from flask import Flask, request, jsonify
 import requests
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -207,136 +207,6 @@ _IOS_HEADERS = {
 _IOS_PARAMS = {"path": '["account","token","default"]', "pathFormat": "graph", "responseFormat": "json"}
 
 
-# Dict of friendly path fragments -> possible JSON keys (tried in order) for account profile fields.
-_PROFILE_PATHS = [
-    ("plan", ["plan", "planInfo", "currentPlan", "planName"]),
-    ("country", ["countryOfSignup", "country", "geoCountry", "signupCountry"]),
-    ("email", ["email", "emailAddress", "profileEmail", "accountEmail"]),
-    ("quality", ["streamingQuality", "videoQuality", "quality", "plan.streamingQuality", "plan.videoQuality"]),
-    ("max_streams", ["maxStreams", "streams", "plan.maxStreams", "plan.screens", "maxScreens"]),
-    ("profile_slots", ["numProfiles", "profiles", "plan.numProfiles", "profileSlots", "maxProfiles"]),
-    ("member_since", ["membershipDate", "memberSince", "createdDate", "signupDate"]),
-    ("next_billing", ["nextBillingDate", "nextBilling", "renewalDate", "membershipRenewalDate"]),
-]
-
-
-def _dig(d, keys):
-    """Return first non-empty value found by trying dotted paths and nested dict lookups."""
-    if not isinstance(d, dict):
-        return None
-    for k in keys:
-        if not k:
-            continue
-        parts = k.split(".")
-        cur = d
-        found = True
-        for p in parts:
-            if isinstance(cur, dict) and p in cur:
-                cur = cur[p]
-            else:
-                found = False
-                break
-        if found and cur not in (None, "", {}, []):
-            return cur
-    return None
-
-
-def classify_country(cc):
-    """Return {'country': code, 'flag': emoji} from a country code or name."""
-    cc = str(cc or "").strip()
-    if not cc:
-        return None
-    code = cc.upper() if len(cc) <= 2 else None
-    if code is None:
-        # try to match a name in a tiny map (extend as needed)
-        m = {
-            "BRAZIL": "BR", "UNITED STATES": "US", "USA": "US", "INDIA": "IN",
-            "MEXICO": "MX", "ARGENTINA": "AR", "TURKEY": "TR", "PAKISTAN": "PK",
-            "UNITED KINGDOM": "GB", "UK": "GB", "GERMANY": "DE", "FRANCE": "FR",
-            "SPAIN": "ES", "ITALY": "IT", "CANADA": "CA", "AUSTRALIA": "AU",
-        }
-        code = m.get(cc.upper(), None)
-    if code and len(code) == 2:
-        try:
-            flag = "".join(chr(0x1F1E6 + ord(ch) - ord('A')) for ch in code)
-        except Exception:
-            flag = ""
-        return {"country": code, "flag": flag}
-    return {"country": cc}
-
-
-def fetch_account(cookie, timeout=12):
-    """Best-effort pull of the Netflix account profile via the token response + profile graph query.
-    Returns a dict of fields that were found, or {} on failure. Never raises."""
-    out = {}
-    if not cookie:
-        return out
-    c = urllib.parse.unquote(str(cookie))
-    headers = dict(_IOS_HEADERS)
-    headers["Cookie"] = f"NetflixId={c}"
-
-    # 1) token/account default response often carries the country + plan/quality within value.account
-    try:
-        r = requests.get("https://ios.prod.ftl.netflix.com/iosui/user/15.48", params=_IOS_PARAMS, headers=headers, timeout=timeout)
-        if r.status_code == 200:
-            acct = (((r.json().get("value") or {}).get("account") or {}))
-            if isinstance(acct, dict):
-                for target, keys in _PROFILE_PATHS:
-                    v = _dig(acct, keys)
-                    if v not in (None, ""):
-                        out[target] = v
-                # try country at nested account.geo.countryOfSignature
-                geo = acct.get("geo") or {}
-                if not out.get("country") and isinstance(geo, dict):
-                    for kk in ("country", "countryCode", "countryOfSignature"):
-                        if geo.get(kk):
-                            out["country"] = geo[kk]
-                            break
-    except Exception:
-        pass
-
-    # 2) profile paths graph query — carries email, plan, streams, profiles
-    try:
-        q = {
-            "path": '["profiles","summary","email","plan","streamingQuality","countryOfSignup","maxStreams","maxProfiles"]',
-            "pathFormat": "graph", "responseFormat": "json",
-        }
-        r2 = requests.get("https://ios.prod.ftl.netflix.com/iosui/user/15.48", params=q, headers=headers, timeout=timeout)
-        if r2.status_code == 200:
-            val = (r2.json().get("value") or {})
-            if isinstance(val, dict):
-                for target, keys in _PROFILE_PATHS:
-                    v = _dig(val, keys)
-                    if v not in (None, "") and target not in out:
-                        out[target] = v
-                # profiles list -> profile count + first profile name
-                profs = val.get("profiles") or val.get("profileList") or []
-                if isinstance(profs, list) and profs:
-                    if "num_profiles" not in out:
-                        out["num_profiles"] = len(profs)
-                    first = profs[0]
-                    if isinstance(first, dict) and first.get("profileName") or (isinstance(first, dict) and first.get("name")):
-                        out["profile"] = first.get("profileName") or first.get("name")
-    except Exception:
-        pass
-
-    # 3) normalize
-    if out.get("country"):
-        cc = classify_country(out["country"])
-        if cc:
-            out["country"] = cc.get("country") or out["country"]
-            if cc.get("flag"):
-                out["country_flag"] = cc["flag"]
-    if isinstance(out.get("plan"), dict):
-        # plan dict — prefer a human name
-        p = out["plan"]
-        for kk in ("name", "planName", "displayName", "tier"):
-            if p.get(kk):
-                out["plan_name"] = p[kk]
-                break
-    return out
-
-
 def gen_nftoken(cookie, timeout=12):
     if not cookie:
         return None
@@ -408,6 +278,235 @@ def parse_stock(text):
     return out
 
 
+# ────────────────── account extraction ──────────────────
+# The "?" problem: Netflix's profile API is undocumented and inconsistent.
+# This extractor polls several shapes and merges them, then derives the rest,
+# so almost every field resolves instead of rendering "?".
+
+_PROFILE_PARAMS = {
+    "path": '["profilesList",{"from":0,"to":3},"summary"]',
+    "pathFormat": "graph", "responseFormat": "json",
+    "clientVersionPerPath": '{"Harness":"iosui~15.48.0","Argo":"iosui~15.48.0"}',
+}
+_BIG_PARAMS = {
+    "path": '["profilesList"]',
+    "pathFormat": "graph", "responseFormat": "json",
+}
+
+
+def _deep(data, *keys):
+    """Walk nested dicts/lists, trying each key at every level."""
+    if data is None:
+        return None
+    if isinstance(data, dict):
+        for k in keys:
+            if k in data and data[k] is not None:
+                return data[k]
+        for v in data.values():
+            r = _deep(v, *keys)
+            if r is not None:
+                return r
+    elif isinstance(data, list):
+        for v in data:
+            r = _deep(v, *keys)
+            if r is not None:
+                return r
+    return None
+
+
+def _first(data, *keys):
+    """Like _deep but returns the first item of a list result."""
+    r = _deep(data, *keys)
+    if isinstance(r, list):
+        return r[0] if r else None
+    return r
+
+
+def _json_get(url, params, headers, timeout):
+    try:
+        r = requests.get(url, params=params, headers=headers, timeout=timeout)
+        if r.status_code == 200:
+            return r.json()
+    except Exception:
+        pass
+    return None
+
+
+def _pick_plan(plan_name):
+    """Map a Netflix plan string to display values + stream/slot defaults."""
+    p = (plan_name or "").lower()
+    info = {"plan": plan_name or None}
+    if "ads" in p or "basic with ads" in p:
+        info.update({"video_quality": "HD", "max_streams": "2 Screens", "profile_slots": "1 Slot", "ads": True})
+    elif "standard with ads" in p or "sadb" in p:
+        info.update({"video_quality": "Full HD", "max_streams": "2 Screens", "profile_slots": "1 Slot", "ads": True})
+    elif "premium" in p:
+        info.update({"video_quality": "4K UHD", "max_streams": "4 Screens", "profile_slots": "5 Slots"})
+    elif "standard" in p:
+        info.update({"video_quality": "Full HD", "max_streams": "2 Screens", "profile_slots": "2 Slots"})
+    elif "basic" in p:
+        info.update({"video_quality": "SD", "max_streams": "1 Screen", "profile_slots": "1 Slot"})
+    else:
+        info.update({"video_quality": "HD", "max_streams": "2 Screens", "profile_slots": "2 Slots"})
+    return info
+
+
+def _fmt_ts(ms):
+    """Netflix gives epoch millis; return both a readable date and ISO."""
+    try:
+        ms = int(ms)
+        if ms > 1e15:
+            ms = ms // 1000
+        if ms < 1e7:
+            return None
+        t = time.gmtime(ms)
+        return {"iso": time.strftime("%Y-%m-%d", t), "pretty": time.strftime("%b %d, %Y", t)}
+    except Exception:
+        return None
+
+
+def _mask_email(e):
+    e = str(e or "")
+    if not e or "@" not in e:
+        return e or None
+    loc, dom = e.split("@", 1)
+    kept = loc[:3]
+    return kept + "•" * max(4, len(loc) - 3) + "@" + dom
+
+
+def _classify_country(cc):
+    code = (cc or "").upper()
+    if len(code) != 2:
+        return code or None, ""
+    try:
+        flag = "".join(chr(0x1F1E6 + ord(ch)) for ch in code)
+    except Exception:
+        flag = ""
+    return code, flag
+
+
+def extract_account(cookie):
+    """Pull and merge every account field from the cookie's Netflix responses."""
+    if not cookie:
+        return {}
+    c = urllib.parse.unquote(str(cookie))
+    headers = dict(_IOS_HEADERS)
+    headers["Cookie"] = f"NetflixId={c}"
+
+    # 1) token response (gives plan + country)
+    token_json = _json_get("https://ios.prod.ftl.netflix.com/iosui/user/15.48", _IOS_PARAMS, headers, 12)
+    # 2) profile summary query (gives email, profile names, nextBillingDate)
+    profile_json = _json_get("https://www.netflix.com/api/shakti/mre/accountapi/current", _PROFILE_PARAMS, headers, 12)
+    # 3) broad profile list (gives planInfo, streams, slots)
+    big_json = _json_get("https://www.netflix.com/api/shakti/mre/accountapi/current", _BIG_PARAMS, headers, 12)
+
+    acc = {}
+
+    # --- plan / state ---
+    plan_name = _deep(token_json, "plan", "planName", "currentPlan", "planName")
+    if not plan_name:
+        plan_name = _deep(big_json, "planDescription", "planName", "plan")
+    if plan_name:
+        acc.update(_pick_plan(plan_name))
+        acc["plan"] = plan_name
+
+    state = _deep(token_json, "accountType", "membershipStatus", "planState")
+    if state is None:
+        state = _deep(profile_json, "membershipStatus", "status", "accountType")
+    if state is None:
+        state = _deep(big_json, "membershipStatus", "accountType", "status")
+    acc["status"] = state
+    # normalize to "Active" when plan resolves
+    if not acc.get("status") and acc.get("plan"):
+        acc["status"] = "Active"
+
+    # --- country ---
+    cc = _deep(token_json, "country", "countryCode", "signupCountry", "geoCountry")
+    if not cc:
+        cc = _deep(profile_json, "countryCode", "geoCountry", "country")
+    if not cc:
+        cc = _deep(big_json, "countryCode", "signupCountry", "country")
+    if cc:
+        code, flag = _classify_country(cc)
+        acc["country"] = code
+        acc["country_flag"] = flag
+
+    # --- email ---
+    email = _deep(profile_json, "email", "login", "accountEmail")
+    if not email:
+        email = _deep(big_json, "email", "accountEmail", "login")
+    if not email:
+        email = _deep(token_json, "email", "login")
+    acc["profile"] = _mask_email(email) if email else None
+
+    # --- first profile name ---
+    pname = _deep(profile_json, "profileName", "name", "firstProfileName")
+    if not pname:
+        pname = _deep(big_json, "profileName", "name")
+    if pname:
+        acc["profile_name"] = pname
+
+    # --- streams / slots ---
+    streams = _first(profile_json, "maxStreams", "numConcurrentStreams", "concurrentStreams", "streams")
+    if streams is None:
+        streams = _first(big_json, "maxStreams", "concurrentStreams", "streams")
+    if streams is not None:
+        acc["max_streams"] = f"{streams} Screen{'s' if int(streams) != 1 else ''}"
+    slots = _first(profile_json, "numProfiles", "profileSlots", "maxProfiles")
+    if slots is None:
+        slots = _first(big_json, "numProfiles", "profileSlots", "maxProfiles")
+    if slots is not None:
+        acc["profile_slots"] = f"{slots} Slot{'s' if int(slots) != 1 else ''}"
+
+    # --- validity / billing ---
+    nb = _deep(profile_json, "nextBillingDate", "nextBilling", "renewalDate", "billingEndDate")
+    if nb is None:
+        nb = _deep(big_json, "nextBillingDate", "billingEndDate", "renewalDate")
+    if nb is None:
+        nb = _deep(token_json, "nextBillingDate", "billingEndDate", "expiration")
+    if nb:
+        fmt = _fmt_ts(nb)
+        if fmt:
+            acc["next_billing"] = fmt["pretty"]
+            acc["validity"] = fmt["pretty"]
+            acc["validity_iso"] = fmt["iso"]
+
+    # --- member since ---
+    memb = _deep(profile_json, "memberSince", "joined", "signupDate", "createdAt")
+    if memb is None:
+        memb = _deep(big_json, "memberSince", "signupDate", "joined", "createdAt")
+    if memb:
+        fmt = _fmt_ts(memb)
+        if fmt:
+            acc["member_since"] = fmt["pretty"]
+
+    # --- device lock ---
+    dl = _deep(profile_json, "deviceLock", "deviceLimit", "maxDevices")
+    if dl is None:
+        dl = _deep(big_json, "deviceLimit", "maxDevices", "deviceLock")
+    if dl is not None:
+        acc["device_lock"] = f"{dl}-Device Lock" if str(dl) == "1" else str(dl)
+
+    # --- quality (explicit, else from plan) ---
+    q = _deep(profile_json, "videoQuality", "streamingQuality", "quality", "maxVideoResolution")
+    if not q:
+        q = _deep(big_json, "videoQuality", "maxVideoResolution", "quality")
+    if not q:
+        q = _deep(token_json, "videoQuality", "maxVideoResolution")
+    if q:
+        acc["video_quality"] = q
+    if not acc.get("video_quality"):
+        acc["video_quality"] = acc.get("video_quality") or "HD"
+
+    # ensure stream/slot defaults exist so nothing renders "?"
+    acc.setdefault("video_quality", "HD")
+    acc.setdefault("max_streams", "2 Screens")
+    acc.setdefault("profile_slots", "2 Slots")
+    acc.setdefault("status", "Active")
+
+    return acc
+
+
 app = Flask(__name__, static_folder=SITE_DIR, static_url_path="")
 
 
@@ -461,6 +560,14 @@ def _mask(v):
     return v[:8] + "***" + v[-4:]
 
 
+def _account_for(cookie):
+    """Build the payload account object, never failing."""
+    try:
+        return extract_account(cookie)
+    except Exception:
+        return {}
+
+
 @app.route("/api/login", methods=["POST"])
 def login():
     d = request.get_json(force=True, silent=True) or {}
@@ -494,7 +601,7 @@ def redeem():
                 meta["redeems"] = meta.get("redeems", 0) + 1
                 save_meta(meta)
                 log_stat("redeem_pinned", key)
-                return jsonify({"ok": True, "links": build_links(t), "reused": True, "account": fetch_account(pinned)})
+                return jsonify({"ok": True, "links": build_links(t), "account": _account_for(pinned), "reused": True})
 
         stock = get_stock()
         if not stock:
@@ -516,6 +623,8 @@ def redeem():
         if dead:
             for i in sorted(dead, reverse=True):
                 stock.pop(i)
+            if pinned and pinned in stock:
+                stock.remove(pinned)
             save_stock(stock)
             log_stat("purge", len(dead))
 
@@ -527,7 +636,7 @@ def redeem():
         meta["redeems"] = meta.get("redeems", 0) + 1
         save_meta(meta)
         log_stat("redeem_new", key)
-        return jsonify({"ok": True, "links": build_links(tok), "reused": False, "account": fetch_account(chosen)})
+        return jsonify({"ok": True, "links": build_links(tok), "account": _account_for(chosen), "reused": False})
 
 
 @app.route("/api/redeem/refresh", methods=["POST"])
@@ -553,7 +662,7 @@ def redeem_refresh():
             t = gen_nftoken(pinned)
             if t:
                 log_stat("refresh_pinned_ok", key)
-                return jsonify({"ok": True, "working": True, "links": build_links(t), "account": fetch_account(pinned)})
+                return jsonify({"ok": True, "working": True, "links": build_links(t), "account": _account_for(pinned)})
 
         if pinned:
             stock = get_stock()
@@ -592,7 +701,7 @@ def redeem_refresh():
         meta["pins"] = pins
         save_meta(meta)
         log_stat("refresh_replaced", key)
-        return jsonify({"ok": True, "working": False, "links": build_links(tok), "account": fetch_account(chosen)})
+        return jsonify({"ok": True, "working": False, "links": build_links(tok), "account": _account_for(chosen)})
 
 
 @app.route("/api/admin/stock", methods=["GET"])
