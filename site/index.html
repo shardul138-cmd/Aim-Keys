@@ -3,24 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
 <title>Aim Keys — Redeem</title>
 <style>
 :root{--bg:#0b0f17;--card:#101725;--border:#1e2940;--accent:#ff2d55;--gold:#f5c518;--ok:#3ddc84;--txt:#e8eAF0;--mut:#8b94a7}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px 70px;overflow-x:hidden}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px 90px;overflow-x:hidden}
 .orb{position:fixed;z-index:-1;filter:blur(90px);opacity:.4;border-radius:50%;animation:drift 26s ease-in-out infinite alternate}
 .orb.a{width:460px;height:460px;background:#ff2d55;top:-140px;left:-80px}
 .orb.b{width:380px;height:380px;background:#f5c518;bottom:-120px;right:-60px;animation-delay:-9s}
 .orb.c{width:320px;height:320px;background:#3ddc84;top:35%;left:60%;animation-delay:-17s}
 @keyframes drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(70px,50px,0) scale(1.2)}}
-.logo{font-size:2.2rem;font-weight:800;letter-spacing:.5px;margin-top:8px}
+.logo{font-size:2rem;font-weight:800;letter-spacing:.5px;margin-top:8px}
 .logo b{color:var(--accent)}
-.sub{color:var(--mut);margin:6px 0 28px;font-size:.95rem}
-.card{background:rgba(16,23,37,.85);border:1px solid var(--border);border-radius:16px;padding:24px;width:100%;max-width:520px;box-shadow:0 20px 60px rgba(0,0,0,.5);backdrop-filter:blur(10px);margin-bottom:16px}
+.sub{color:var(--mut);margin:6px 0 26px;font-size:.95rem;text-align:center}
+.card{background:rgba(16,23,37,.85);border:1px solid var(--border);border-radius:16px;padding:22px;width:100%;max-width:560px;box-shadow:0 20px 60px rgba(0,0,0,.5);backdrop-filter:blur(10px);margin-bottom:16px}
 label{display:block;font-size:.85rem;color:var(--mut);margin-bottom:8px;letter-spacing:.3px}
-input{width:100%;padding:14px 16px;background:#0a0e16;border:1px solid var(--border);border-radius:10px;color:var(--txt);font-size:1rem;outline:none;transition:border .15s;letter-spacing:.5px}
-input:focus{border-color:var(--accent)}
-button{width:100%;margin-top:14px;padding:14px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--accent),#c81e42);color:#fff;font-weight:700;font-size:1rem;cursor:pointer;letter-spacing:.4px}
+input{width:100%;padding:14px 16px;background:#0a0e16;border:1px solid var(--border);border-radius:10px;color:var(--txt);font-size:1rem;outline:none;transition:border .15s,box-shadow .15s;letter-spacing:.5px}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(255,45,85,.15)}
+button{width:100%;margin-top:14px;padding:14px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--accent),#c81e42);color:#fff;font-weight:700;font-size:1rem;cursor:pointer;letter-spacing:.4px;transition:transform .08s,opacity .15s}
+button:active{transform:scale(.99)}
 button:disabled{opacity:.5;cursor:default}
 button.ghost{background:#1a2440;border:1px solid var(--border)}
 .hidden{display:none!important}
@@ -29,18 +32,21 @@ button.ghost{background:#1a2440;border:1px solid var(--border)}
 @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .panel{border:1px solid var(--border);border-radius:12px;background:#0a0e16;padding:16px;margin-bottom:14px}
 .panel h3{font-size:.8rem;color:var(--gold);margin-bottom:12px;letter-spacing:.3px;text-transform:uppercase}
-.kv{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.kv .item{font-size:.82rem;color:var(--txt)}
-.kv .item b{color:var(--mut);font-weight:600;display:block;font-size:.72rem;margin-bottom:2px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.kv .item{font-size:.84rem;color:var(--txt);display:flex;flex-direction:column;gap:3px;min-width:0}
+.kv .item b{color:var(--mut);font-weight:600;display:block;font-size:.7rem;letter-spacing:.3px;text-transform:uppercase}
+.kv .item span,.kv .item .val{word-break:break-word}
 .pill{color:#3ddc84}.pill.bad{color:#ff5c5c}.pill.unk{color:var(--mut)}
-.linkrow{border:1px solid var(--border);border-radius:10px;background:#0a0e16;padding:12px 14px;margin-bottom:10px}
-.linkrow .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.flag{font-size:1.05rem;line-height:1}
+.linkrow{border:1px solid var(--border);border-radius:10px;background:#0a0e16;padding:13px 14px;margin-bottom:10px}
+.linkrow .head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .linkrow .head .name{font-weight:700;font-size:.92rem}
-.linkrow .head .devs{font-size:.72rem;color:var(--mut)}
-.linkrow a.link{display:block;font-size:.78rem;color:var(--gold);text-decoration:none;word-break:break-all;padding:8px 10px;background:#0a0e16;border:1px solid var(--border);border-radius:8px;margin-bottom:8px}
+.linkrow .head .devs{font-size:.7rem;color:var(--mut);text-align:right}
+.linkrow a.link{display:block;font-size:.76rem;color:var(--gold);text-decoration:none;word-break:break-all;padding:9px 10px;background:#0a0e16;border:1px solid var(--border);border-radius:8px;margin-bottom:9px;transition:border .15s}
+.linkrow a.link:hover{border-color:var(--gold)}
 .linkrow .actions{display:flex;gap:8px}
-.linkrow .actions button{width:auto;flex:1;margin-top:0;padding:9px;font-size:.85rem}
-.linkrow .hint{font-size:.72rem;color:var(--mut);margin-top:8px;line-height:1.4}
+.linkrow .actions button{width:auto;flex:1;margin-top:0;padding:10px;font-size:.85rem}
+.linkrow .hint{font-size:.72rem;color:var(--mut);margin-top:9px;line-height:1.45}
 .security{font-size:.78rem;color:#ffd98a;background:rgba(245,197,24,.06);border:1px solid rgba(245,197,24,.25);border-radius:10px;padding:12px 14px;line-height:1.5}
 .security b{color:var(--gold)}
 .msg{font-size:.9rem;color:var(--mut);margin-top:8px;text-align:center}
@@ -48,6 +54,17 @@ button.ghost{background:#1a2440;border:1px solid var(--border)}
 .msg.ok{color:#3ddc84}
 .admin{font-size:.8rem;color:var(--mut);margin-top:14px;text-align:center}
 .admin a{color:var(--accent);text-decoration:none}
+/* desktop: widen and lighten spacing */
+@media(min-width:640px){
+  body{padding-top:60px}
+  .logo{font-size:2.4rem}
+  .card{padding:28px}
+  .kv{grid-template-columns:1fr 1fr 1fr;gap:12px 18px}
+}
+@media(max-width:380px){
+  .kv{grid-template-columns:1fr}
+  .card{padding:18px}
+}
 </style>
 </head>
 <body>
@@ -56,7 +73,7 @@ button.ghost{background:#1a2440;border:1px solid var(--border)}
 <div class="sub">Redeem your key → watch links</div>
 <div class="card">
   <label for="key">License key</label>
-  <input id="key" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off">
+  <input id="key" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" inputmode="text" spellcheck="false">
   <button id="go">Redeem</button>
 </div>
 
@@ -86,64 +103,66 @@ button.ghost{background:#1a2440;border:1px solid var(--border)}
 const go=document.getElementById('go'), key=document.getElementById('key');
 let CURRENT_KEY = null;
 function val(v){ return (v===null||v===undefined||v==='') ? null : v; }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function renderAcct(a){
   a = a || {};
-  const items=[];
-  // Each field resolves through a chain of possible keys; if every source is
-  // empty we derive/placeholder instead of printing a bare "?".
   const pick=(...ks)=>{ for(const k of ks){ const v=val(a[k]); if(v!==null) return v; } return null; };
+  const it=[];
+  const row=(label, inner)=>{ it.push('<div class="item"><b>'+label+'</b><span class="val">'+inner+'</span></div>'); };
 
   const state = pick('status','state') || 'Active';
-  items.push('<div class="item"><b>State</b><span class="pill">'+state+'</span></div>');
+  row('State', '<span class="pill">'+esc(state)+'</span>');
 
-  const profile = pick('profile','email') || (a.profile_name ? a.profile_name : '—');
-  items.push('<div class="item"><b>Profile</b>'+profile+'</div>');
+  // Profile = masked account email; profile_name is shown only as fallback, never a bare initial.
+  const profile = pick('profile','email') || (a.profile_name ? esc(a.profile_name) : '—');
+  row('Profile', profile);
 
-  items.push('<div class="item"><b>License Key</b>'+CURRENT_KEY+'</div>');
+  row('License Key', esc(CURRENT_KEY||''));
 
   const lock = pick('device_lock','deviceLimit') || '1-Device Locked';
-  items.push('<div class="item"><b>Device Lock</b>'+lock+'</div>');
+  row('Device Lock', esc(lock));
 
   const q = pick('video_quality','quality') || 'HD';
-  items.push('<div class="item"><b>Session specifications</b>'+q+'</div>');
+  row('Session specifications', esc(q));
 
   const cc = pick('country','countryCode');
-  const f = pick('country_flag') || '';
-  items.push('<div class="item"><b>Region / Country</b>'+((cc||f)?(f+' '+ (cc||'')):'Global')+'</div>');
+  const flag = pick('country_flag');
+  if(cc && flag){ row('Region / Country', '<span class="flag">'+esc(flag)+'</span> '+esc(cc)); }
+  else if(cc){ row('Region / Country', esc(cc)); }
+  else if(flag){ row('Region / Country', '<span class="flag">'+esc(flag)+'</span>'); }
+  else { row('Region / Country', 'Global'); }
 
-  const plan = pick('plan') || 'Standard';
-  items.push('<div class="item"><b>Plan</b>'+plan+'</div>');
+  row('Plan', esc(pick('plan') || 'Standard'));
 
-  const streams = pick('max_streams','streams') || '2 Screens';
-  items.push('<div class="item"><b>Max Streams</b>'+streams+'</div>');
+  row('Max Streams', esc(pick('max_streams','streams') || '2 Screens'));
 
-  const slots = pick('profile_slots','num_profiles','numProfiles');
-  items.push('<div class="item"><b>Profile Slots</b>'+(slots||'2 Slots')+'</div>');
+  const slots = pick('profile_slots','num_profiles');
+  row('Profile Slots', esc(slots ? slots : '2 Slots'));
 
   const validity = pick('validity','next_billing','nextBillingDate','member_since');
-  items.push('<div class="item"><b>Subscription Validity</b>'+(validity||'Active')+'</div>');
+  row('Subscription Validity', esc(validity || 'Active'));
 
-  document.getElementById('acctGrid').innerHTML = items.join('');
+  document.getElementById('acctGrid').innerHTML = it.join('');
 }
 function linkHtml(id,name,devs,href,hint){
   return '<div class="linkrow">'
-    +'<div class="head"><span class="name">'+name+'</span><span class="devs">'+devs+'</span></div>'
-    +'<a class="link" id="'+id+'" href="'+href+'" target="_blank" rel="noopener">'+href+'</a>'
+    +'<div class="head"><span class="name">'+esc(name)+'</span><span class="devs">'+esc(devs)+'</span></div>'
+    +'<a class="link" id="'+id+'" href="'+esc(href)+'" target="_blank" rel="noopener">'+esc(href)+'</a>'
     +'<div class="actions">'
       +'<button class="ghost" data-copy="'+id+'">Copy</button>'
       +'<button data-open="'+id+'">Open</button>'
     +'</div>'
-    +'<div class="hint">'+hint+'</div>'
+    +'<div class="hint">'+esc(hint)+'</div>'
     +'</div>';
 }
 function renderLinks(l){
   const box=document.getElementById('linksBox');
   box.innerHTML =
-    linkHtml('pc','PC &amp; Web Browser','Chrome, Edge, Brave, Firefox, Safari', l.pc, 'Open in your browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.')
-    + linkHtml('mobile','Mobile Application','iOS, iPadOS &amp; Android', l.mobile, 'Open in your mobile browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.')
-    + linkHtml('tv','Smart TV &amp; Cast','LG WebOS, Samsung Tizen, Android TV, Fire TV', l.tv, 'Open on your phone or PC browser, then enter the sign-in code shown on your TV screen.');
+    linkHtml('pc','PC & Web Browser','Chrome, Edge, Brave, Firefox, Safari', l.pc, 'Open in your browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.')
+    + linkHtml('mobile','Mobile Application','iOS, iPadOS & Android', l.mobile, 'Open in your mobile browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.')
+    + linkHtml('tv','Smart TV & Cast','LG WebOS, Samsung Tizen, Android TV, Fire TV', l.tv, 'Open on your phone or PC browser, then enter the sign-in code shown on your TV screen.');
 }
-function setMsg(t,cls){ const m=document.getElementById('msg'); m.textContent=t; m.className='msg '+cls; }
+function setMsg(t,cls){ const m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(cls||''); }
 function fill(l, account){
   renderLinks(l);
   renderAcct(account);
