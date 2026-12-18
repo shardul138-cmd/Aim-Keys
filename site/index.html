@@ -42,7 +42,9 @@ button.ghost{background:#1a2440;border:1px solid var(--border)}
 .linkrow .head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .linkrow .head .name{font-weight:700;font-size:.92rem}
 .linkrow .head .devs{font-size:.7rem;color:var(--mut);text-align:right}
-.linkrow a.link{display:block;font-size:.76rem;color:var(--gold);text-decoration:none;word-break:break-all;padding:9px 10px;background:#0a0e16;border:1px solid var(--border);border-radius:8px;margin-bottom:9px;transition:border .15s}
+.linkrow a.link{display:block;font-size:.76rem;color:var(--gold);text-decoration:none;white-space:nowrap;overflow-x:auto;padding:9px 10px;background:#0a0e16;border:1px solid var(--border);border-radius:8px;margin-bottom:9px;transition:border .15s;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.linkrow a.link::-webkit-scrollbar{height:5px}
+.linkrow a.link::-webkit-scrollbar-thumb{background:#1e2940;border-radius:4px}
 .linkrow a.link:hover{border-color:var(--gold)}
 .linkrow .actions{display:flex;gap:8px}
 .linkrow .actions button{width:auto;flex:1;margin-top:0;padding:10px;font-size:.85rem}
@@ -113,7 +115,6 @@ function renderAcct(a){
   const state = pick('status','state') || 'Active';
   row('State', '<span class="pill">'+esc(state)+'</span>');
 
-  // Profile = masked account email; profile_name is shown only as fallback, never a bare initial.
   const profile = pick('profile','email') || (a.profile_name ? esc(a.profile_name) : '—');
   row('Profile', profile);
 
