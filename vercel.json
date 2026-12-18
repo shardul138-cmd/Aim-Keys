@@ -6,9 +6,17 @@
       "config": {
         "includeFiles": ["site/**", "storage/**"]
       }
+    },
+    {
+      "src": "site/**",
+      "use": "@vercel/static"
     }
   ],
   "routes": [
-    { "src": "/(.*)", "dest": "api/index.py" }
+    { "src": "/assets/(.*)", "dest": "/site/assets/$1" },
+    { "src": "/admin", "dest": "/api/index.py" },
+    { "src": "/admin.html", "dest": "/api/index.py" },
+    { "src": "/api/(.*)", "dest": "/api/index.py" },
+    { "src": "/(.*)", "dest": "/site/index.html" }
   ]
 }
