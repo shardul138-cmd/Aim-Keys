@@ -206,7 +206,7 @@ document.getElementById('refreshBtn').onclick=async()=>{
   const b=document.getElementById('refreshBtn');
   b.disabled=true;b.textContent='Checking…';
   const res=await fetch('/api/redeem/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:CURRENT_KEY})}).catch(()=>null);
-  b.disabled=false;b.textContent='🔁 Check &amp; Replace Token';
+  b.disabled=false;b.textContent='🔁 Check & Replace Token';
   if(!res){msg.textContent='network error';msg.className='msg err';return}
   const data=await res.json();
   if(data.ok && data.working){ msg.textContent='✅ Link is working — nothing changed.'; msg.className='msg ok'; }
