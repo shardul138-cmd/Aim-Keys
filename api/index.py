@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, sqlite3, re, urllib.parse, time, threading, hmac, hashlib, random, secrets, base64
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 import requests
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -459,6 +459,11 @@ def home():
 @app.route("/admin.html", methods=["GET"])
 def admin_page():
     return _page("admin.html")
+
+
+@app.route("/assets/<path:filename>")
+def assets(filename):
+    return send_from_directory(os.path.join(SITE_DIR, "assets"), filename)
 
 
 @app.route("/favicon.ico")
