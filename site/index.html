@@ -3,210 +3,248 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b0f17">
 <title>Aim Keys — Redeem</title>
-<style>
-:root{--bg:#0b0f17;--card:#101725;--border:#1e2940;--accent:#ff2d55;--gold:#f5c518;--ok:#3ddc84;--txt:#e8eAF0;--mut:#8b94a7}
-*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px 90px;overflow-x:hidden}
-.orb{position:fixed;z-index:-1;filter:blur(90px);opacity:.4;border-radius:50%;animation:drift 26s ease-in-out infinite alternate}
-.orb.a{width:460px;height:460px;background:#ff2d55;top:-140px;left:-80px}
-.orb.b{width:380px;height:380px;background:#f5c518;bottom:-120px;right:-60px;animation-delay:-9s}
-.orb.c{width:320px;height:320px;background:#3ddc84;top:35%;left:60%;animation-delay:-17s}
-@keyframes drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(70px,50px,0) scale(1.2)}}
-.logo{font-size:2rem;font-weight:800;letter-spacing:.5px;margin-top:8px}
-.logo b{color:var(--accent)}
-.sub{color:var(--mut);margin:6px 0 26px;font-size:.95rem;text-align:center}
-.card{background:rgba(16,23,37,.85);border:1px solid var(--border);border-radius:16px;padding:22px;width:100%;max-width:560px;box-shadow:0 20px 60px rgba(0,0,0,.5);backdrop-filter:blur(10px);margin-bottom:16px}
-label{display:block;font-size:.85rem;color:var(--mut);margin-bottom:8px;letter-spacing:.3px}
-input{width:100%;padding:14px 16px;background:#0a0e16;border:1px solid var(--border);border-radius:10px;color:var(--txt);font-size:1rem;outline:none;transition:border .15s,box-shadow .15s;letter-spacing:.5px}
-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(255,45,85,.15)}
-button{width:100%;margin-top:14px;padding:14px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--accent),#c81e42);color:#fff;font-weight:700;font-size:1rem;cursor:pointer;letter-spacing:.4px;transition:transform .08s,opacity .15s}
-button:active{transform:scale(.99)}
-button:disabled{opacity:.5;cursor:default}
-button.ghost{background:#1a2440;border:1px solid var(--border)}
-.hidden{display:none!important}
-.result{margin-top:0;display:none}
-.result.show{display:block;animation:fade .4s ease}
-@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.panel{border:1px solid var(--border);border-radius:12px;background:#0a0e16;padding:16px;margin-bottom:14px}
-.panel h3{font-size:.8rem;color:var(--gold);margin-bottom:12px;letter-spacing:.3px;text-transform:uppercase}
-.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
-.kv .item{font-size:.84rem;color:var(--txt);display:flex;flex-direction:column;gap:3px;min-width:0}
-.kv .item b{color:var(--mut);font-weight:600;display:block;font-size:.7rem;letter-spacing:.3px;text-transform:uppercase}
-.kv .item span,.kv .item .val{word-break:break-word}
-.pill{color:#3ddc84}.pill.bad{color:#ff5c5c}.pill.unk{color:var(--mut)}
-.flag{font-size:1.05rem;line-height:1}
-.linkrow{border:1px solid var(--border);border-radius:10px;background:#0a0e16;padding:13px 14px;margin-bottom:10px}
-.linkrow .head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
-.linkrow .head .name{font-weight:700;font-size:.92rem}
-.linkrow .head .devs{font-size:.7rem;color:var(--mut);text-align:right}
-.linkrow a.link{display:block;font-size:.76rem;color:var(--gold);text-decoration:none;white-space:nowrap;overflow-x:auto;padding:9px 10px;background:#0a0e16;border:1px solid var(--border);border-radius:8px;margin-bottom:9px;transition:border .15s;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
-.linkrow a.link::-webkit-scrollbar{height:5px}
-.linkrow a.link::-webkit-scrollbar-thumb{background:#1e2940;border-radius:4px}
-.linkrow a.link:hover{border-color:var(--gold)}
-.linkrow .actions{display:flex;gap:8px}
-.linkrow .actions button{width:auto;flex:1;margin-top:0;padding:10px;font-size:.85rem}
-.linkrow .hint{font-size:.72rem;color:var(--mut);margin-top:9px;line-height:1.45}
-.security{font-size:.78rem;color:#ffd98a;background:rgba(245,197,24,.06);border:1px solid rgba(245,197,24,.25);border-radius:10px;padding:12px 14px;line-height:1.5}
-.security b{color:var(--gold)}
-.msg{font-size:.9rem;color:var(--mut);margin-top:8px;text-align:center}
-.msg.err{color:#ff5c5c}
-.msg.ok{color:#3ddc84}
-.admin{font-size:.8rem;color:var(--mut);margin-top:14px;text-align:center}
-.admin a{color:var(--accent);text-decoration:none}
-/* desktop: widen and lighten spacing */
-@media(min-width:640px){
-  body{padding-top:60px}
-  .logo{font-size:2.4rem}
-  .card{padding:28px}
-  .kv{grid-template-columns:1fr 1fr 1fr;gap:12px 18px}
-}
-@media(max-width:380px){
-  .kv{grid-template-columns:1fr}
-  .card{padding:18px}
-}
-</style>
+<meta name="description" content="Redeem your Aim Keys license key and get instant PC, mobile and TV access links with live account details.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23061A12'/%3E%3Cpath d='M9 20 16 8l7 12-7 4z' fill='%23D6AE55'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/theme.css">
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<div class="orb a"></div><div class="orb b"></div><div class="orb c"></div>
-<div class="logo">Aim <b>Keys</b></div>
-<div class="sub">Redeem your key → watch links</div>
-<div class="card">
-  <label for="key">License key</label>
-  <input id="key" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" inputmode="text" spellcheck="false">
-  <button id="go">Redeem</button>
+
+<!-- Ambient forest backdrop -->
+<div class="forest-backdrop" aria-hidden="true">
+  <div style="position:absolute;inset:0;background:
+    radial-gradient(120% 90% at 50% 0%,rgba(38,116,71,.25) 0%,rgba(3,11,7,0) 55%),
+    radial-gradient(80% 80% at 20% 90%,rgba(20,92,56,.18),rgba(3,11,7,0) 70%),
+    radial-gradient(70% 70% at 85% 80%,rgba(214,174,85,.08),rgba(3,11,7,0) 60%),
+    linear-gradient(180deg,rgba(3,11,7,.35) 0%,rgba(3,11,7,.88) 78%,var(--bg) 100%)"></div>
 </div>
+<canvas id="bg" aria-hidden="true"></canvas>
 
-<div class="card result" id="result">
-  <div class="panel">
-    <h3>Subscription</h3>
-    <div class="kv" id="acctGrid"></div>
+<!-- Floating glass navigation -->
+<nav class="nav" aria-label="Main">
+  <a class="brand" href="#top">Aim <b>Keys</b></a>
+  <a class="link" href="#inside">Inside a key</a>
+  <a class="link" href="#redeem">Redeem</a>
+  <a class="link" href="admin.html">Owner</a>
+</nav>
+
+<!-- Cinematic hero -->
+<header class="hero" id="top">
+  <div class="hero-media" data-depth="1" aria-hidden="true">
+    <div style="position:absolute;inset:0;background:
+      radial-gradient(90% 70% at 50% 30%,rgba(245,216,138,.10) 0%,rgba(3,11,7,0) 55%),
+      radial-gradient(120% 100% at 50% 100%,rgba(6,26,18,.95) 0%,rgba(3,11,7,0) 70%)"></div>
   </div>
+  <div class="hero-veil" aria-hidden="true"></div>
+  <div class="hero-rays" data-depth="2" aria-hidden="true"></div>
+  <div class="hero-fog" aria-hidden="true"></div>
 
-  <button id="refreshBtn" class="ghost">🔁 Check &amp; Replace Token</button>
-
-  <div class="security" style="margin-top:14px">
-    <b>Security notice:</b> If prompted for email or password on Netflix, do not enter credentials. Click "Check &amp; Replace Token" to obtain a fresh authenticated magic link.
+  <div class="hero-content">
+    <p class="eyebrow">Aim Keys — Digital Marketplace</p>
+    <h1 class="headline" id="headline">Keys Forged in the Deep Forest</h1>
+    <p class="lede">A curated collection of premium digital keys, presented like rare artifacts found along a sunlit forest path. Transparent pricing, instant delivery, no undergrowth.</p>
+    <div class="hero-cta">
+      <a class="btn gold" href="#redeem">Redeem your key</a>
+      <a class="btn ghost" href="#inside">Inside a key</a>
+    </div>
   </div>
+  <div class="scroll-cue" aria-hidden="true">Scroll</div>
+</header>
 
-  <div class="panel" style="margin-top:14px">
-    <h3>Authenticated access links</h3>
-    <div id="linksBox"></div>
+<!-- Inside a key -->
+<section class="section" id="inside">
+  <div class="section-inner">
+    <div class="section-head" data-reveal>
+      <hr class="divider">
+      <p class="eyebrow" style="margin-top:18px">The Collection</p>
+      <h2>One key. Three paths through the forest.</h2>
+      <p>Every Aim Keys license opens all three doors the moment it is redeemed — on your desk, in your pocket and in your living room.</p>
+    </div>
+
+    <div class="grid-3">
+      <article class="card glow-card tilt tile" data-reveal style="--i:0">
+        <span class="icon-ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
+        <h3>PC access</h3>
+        <p>A signed link for your desktop browser. Open it, tap “Open App”, and the account signs itself in — no credentials to type.</p>
+      </article>
+      <article class="card glow-card tilt tile" data-reveal style="--i:1">
+        <span class="icon-ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></span>
+        <h3>Mobile access</h3>
+        <p>Built for Safari and Chrome on the go. Open the link in your mobile browser, tap “Open App”, and you are in.</p>
+      </article>
+      <article class="card glow-card tilt tile" data-reveal style="--i:2">
+        <span class="icon-ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="m17 2-5 5-5-5"/></svg></span>
+        <h3>TV access</h3>
+        <p>For the big screen. Open the TV link on your phone or computer, then enter the code your television shows you.</p>
+      </article>
+    </div>
+
+    <div class="stat-band" data-reveal style="--i:1">
+      <span class="stat-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>Instant delivery</span>
+      <span class="stat-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>One redemption, full access</span>
+      <span class="stat-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-6 4 3 5-7"/></svg>Live account details</span>
+    </div>
   </div>
+</section>
 
-  <div class="msg" id="msg"></div>
-</div>
+<!-- Redeem -->
+<section class="section" id="redeem">
+  <div class="redeem-shell" data-reveal>
+    <div class="card glow-card redeem-card">
+      <div class="kicker">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+        <span class="eyebrow">Redeem</span>
+      </div>
+      <h2>Claim your links</h2>
+      <p class="lede">Enter the license key from your order. Links appear the moment it clears.</p>
 
-<div class="admin"><a href="/admin.html">Owner panel</a></div>
+      <label for="key">License key</label>
+      <input id="key" placeholder="AK-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false">
+      <button class="btn gold" id="go" style="width:100%">Redeem</button>
 
+      <div class="result" id="result">
+        <div class="links">
+          <div class="linkbox">
+            <a id="pc" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>PC Link</span></a>
+            <span class="hint">Open in your browser (Safari/Chrome), then tap “Open App” to sign into the app.</span>
+          </div>
+          <div class="linkbox">
+            <a id="mobile" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Mobile Link</span></a>
+            <span class="hint">Open in your mobile browser (Safari/Chrome), then tap “Open App” to sign into the app.</span>
+          </div>
+          <div class="linkbox">
+            <a id="tv" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="m17 2-5 5-5-5"/></svg><span>TV Link</span></a>
+            <span class="hint">Open on your phone or PC browser, then enter the sign-in code shown on your TV screen.</span>
+          </div>
+        </div>
+        <button class="btn ghost" id="refreshBtn" style="width:100%;margin-top:14px">🔁 Check &amp; Replace Token</button>
+        <div class="msg ok" id="msg" role="status"></div>
+        <div class="account" id="accountCard"><h3>Account details</h3></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p class="admin"><a href="admin.html">Owner panel</a></p>
+  <p style="margin-top:10px;opacity:.7">Aim Keys — keys forged in the deep forest.</p>
+</footer>
+
+<script src="assets/forest.js"></script>
+<script src="assets/theme.js"></script>
 <script>
-const go=document.getElementById('go'), key=document.getElementById('key');
-let CURRENT_KEY = null;
+/* ---------- hero headline: character-by-character reveal ---------- */
+(function(){
+  var h=document.getElementById('headline');
+  if(!h)return;
+  var text=h.textContent;h.setAttribute('aria-label',text);h.textContent='';
+  var d=0.15;
+  text.split(' ').forEach(function(word,wi,words){
+    var w=document.createElement('span');w.style.display='inline-block';w.style.whiteSpace='nowrap';
+    word.split('').forEach(function(ch){
+      var s=document.createElement('span');s.className='ch';s.setAttribute('aria-hidden','true');
+      s.textContent=ch;s.style.setProperty('--d',d.toFixed(2)+'s');d+=0.04;w.appendChild(s);
+    });
+    h.appendChild(w);
+    if(wi<words.length-1){var sp=document.createElement('span');sp.className='ch sp';sp.setAttribute('aria-hidden','true');sp.style.setProperty('--d',d.toFixed(2)+'s');h.appendChild(sp);d+=0.03}
+  });
+  var hero=document.querySelector('.hero');
+  if(hero)setTimeout(function(){hero.classList.add('lit')},150);
+})();
+
+/* ---------- hero parallax: scroll + pointer, rAF-throttled ---------- */
+(function(){
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var media=document.querySelector('.hero-media'),rays=document.querySelector('.hero-rays');
+  var hero=document.querySelector('.hero');
+  if(!media||!hero)return;
+  var fine=window.matchMedia('(hover:hover) and (pointer:fine)').matches;
+  var mx=0,my=0,ticking=false;
+  function apply(){
+    ticking=false;
+    var sy=Math.min(window.scrollY,window.innerHeight);
+    media.style.transform='translate3d('+mx.toFixed(1)+'px,'+(sy*0.28+my).toFixed(1)+'px,0) scale(1.06)';
+    if(rays)rays.style.transform='translate3d('+(mx*2).toFixed(1)+'px,'+(my*2).toFixed(1)+'px,0)';
+  }
+  window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(apply)}},{passive:true});
+  if(fine)hero.addEventListener('pointermove',function(e){
+    var r=hero.getBoundingClientRect();
+    mx=((e.clientX-r.left)/r.width-.5)*10;my=((e.clientY-r.top)/r.height-.5)*6;
+    apply();
+  });
+  apply();
+})();
+
+/* ---------- redeem flow (contract preserved: ids, endpoints, payloads) ---------- */
+var CURRENT_KEY=null;
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]);}); }
 function val(v){ return (v===null||v===undefined||v==='') ? null : v; }
-function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function renderAcct(a){
-  a = a || {};
-  const pick=(...ks)=>{ for(const k of ks){ const v=val(a[k]); if(v!==null) return v; } return null; };
-  const it=[];
-  const row=(label, inner)=>{ it.push('<div class="item"><b>'+label+'</b><span class="val">'+inner+'</span></div>'); };
-
-  const state = pick('status','state') || 'Active';
-  row('State', '<span class="pill">'+esc(state)+'</span>');
-
-  const profile = pick('profile','email') || (a.profile_name ? esc(a.profile_name) : '—');
-  row('Profile', profile);
-
-  row('License Key', esc(CURRENT_KEY||''));
-
-  const lock = pick('device_lock','deviceLimit') || '1-Device Locked';
-  row('Device Lock', esc(lock));
-
-  const q = pick('video_quality','quality') || 'HD';
-  row('Session specifications', esc(q));
-
-  const cc = pick('country','countryCode');
-  const flag = pick('country_flag');
-  if(cc && flag){ row('Region / Country', '<span class="flag">'+esc(flag)+'</span> '+esc(cc)); }
-  else if(cc){ row('Region / Country', esc(cc)); }
-  else if(flag){ row('Region / Country', '<span class="flag">'+esc(flag)+'</span>'); }
-  else { row('Region / Country', 'Global'); }
-
-  row('Plan', esc(pick('plan') || 'Standard'));
-
-  row('Max Streams', esc(pick('max_streams','streams') || '2 Screens'));
-
-  const slots = pick('profile_slots','num_profiles');
-  row('Profile Slots', esc(slots ? slots : '2 Slots'));
-
-  const validity = pick('validity','next_billing','nextBillingDate','member_since');
-  row('Subscription Validity', esc(validity || 'Active'));
-
-  document.getElementById('acctGrid').innerHTML = it.join('');
-}
-function linkHtml(id,name,devs,href,hint){
-  return '<div class="linkrow">'
-    +'<div class="head"><span class="name">'+esc(name)+'</span><span class="devs">'+esc(devs)+'</span></div>'
-    +'<a class="link" id="'+id+'" href="'+esc(href)+'" target="_blank" rel="noopener">'+esc(href)+'</a>'
-    +'<div class="actions">'
-      +'<button class="ghost" data-copy="'+id+'">Copy</button>'
-      +'<button data-open="'+id+'">Open</button>'
-    +'</div>'
-    +'<div class="hint">'+esc(hint)+'</div>'
-    +'</div>';
-}
-function renderLinks(l){
-  const box=document.getElementById('linksBox');
-  box.innerHTML =
-    linkHtml('pc','PC & Web Browser','Chrome, Edge, Brave, Firefox, Safari', l.pc, 'Open in your browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.')
-    + linkHtml('mobile','Mobile Application','iOS, iPadOS & Android', l.mobile, 'Open in your mobile browser (Safari/Chrome), then tap "Open App" to sign into the Netflix app.')
-    + linkHtml('tv','Smart TV & Cast','LG WebOS, Samsung Tizen, Android TV, Fire TV', l.tv, 'Open on your phone or PC browser, then enter the sign-in code shown on your TV screen.');
-}
-function setMsg(t,cls){ const m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(cls||''); }
-function fill(l, account){
-  renderLinks(l);
-  renderAcct(account);
-  document.getElementById('result').classList.add('show');
-}
-async function api(path, body){
-  const r = await fetch(path, {method: body?'POST':'GET', headers: body?{'Content-Type':'application/json'}:{}, body: body?JSON.stringify(body):undefined});
-  let d={}; try{ d=await r.json(); }catch(e){}
-  return d;
-}
+const go=document.getElementById('go'),keyEl=document.getElementById('key');
+const msg=document.getElementById('msg'),result=document.getElementById('result');
+const acard=document.getElementById('accountCard');
 go.onclick=async()=>{
-  const k=key.value.trim();
-  if(!k) return;
-  go.disabled=true; go.textContent='…';
-  const data=await api('/api/redeem',{key:k});
-  go.disabled=false; go.textContent='Redeem';
-  if(!data.ok){ setMsg(data.err||'failed','err'); document.getElementById('result').classList.add('show'); return; }
+  const k=keyEl.value.trim();
+  if(!k){return}
+  go.disabled=true;go.textContent='…';
+  const res=await fetch('/api/redeem',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k})}).catch(()=>null);
+  go.disabled=false;go.textContent='Redeem';
+  if(!res){msg.textContent='network error';msg.className='msg err';result.classList.add('show');return}
+  const data=await res.json();
+  if(!data.ok){result.classList.add('show');msg.textContent=data.err||'failed';msg.className='msg err';acard.classList.remove('show');return}
   CURRENT_KEY=k;
-  fill(data.links, data.account||{});
-  setMsg('Key redeemed. Links ready.','ok');
+  document.getElementById('pc').href=data.links.pc;
+  document.getElementById('mobile').href=data.links.mobile;
+  document.getElementById('tv').href=data.links.tv;
+  msg.textContent='Key redeemed. Links ready.';
+  msg.className='msg ok';
+  result.classList.add('show');
+  if(data.account){renderAccount(data.account);}
 };
 document.getElementById('refreshBtn').onclick=async()=>{
-  if(!CURRENT_KEY) return;
+  if(!CURRENT_KEY)return;
   const b=document.getElementById('refreshBtn');
-  b.disabled=true; b.textContent='Checking…';
-  const data=await api('/api/redeem/refresh',{key:CURRENT_KEY});
-  b.disabled=false; b.textContent='🔁 Check & Replace Token';
-  if(data.ok && data.working){
-    setMsg('✅ Link is working — nothing changed.','ok');
-  } else if(data.ok && data.links){
-    fill(data.links, data.account||{});
-    setMsg('🔄 Your cookie expired — fresh links generated.','ok');
-  } else {
-    setMsg(data.err||'refresh failed','err');
-  }
+  b.disabled=true;b.textContent='Checking…';
+  const res=await fetch('/api/redeem/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:CURRENT_KEY})}).catch(()=>null);
+  b.disabled=false;b.textContent='🔁 Check &amp; Replace Token';
+  if(!res){msg.textContent='network error';msg.className='msg err';return}
+  const data=await res.json();
+  if(data.ok && data.working){ msg.textContent='✅ Link is working — nothing changed.'; msg.className='msg ok'; }
+  else if(data.ok && data.links){
+    document.getElementById('pc').href=data.links.pc;
+    document.getElementById('mobile').href=data.links.mobile;
+    document.getElementById('tv').href=data.links.tv;
+    if(data.account)renderAccount(data.account);
+    msg.textContent='🔄 Your cookie expired — fresh links generated.'; msg.className='msg ok';
+  } else { msg.textContent=data.err||'refresh failed'; msg.className='msg err'; }
 };
-document.addEventListener('click', (e)=>{
-  const c=e.target.getAttribute&&e.target.getAttribute('data-copy');
-  const o=e.target.getAttribute&&e.target.getAttribute('data-open');
-  if(c){ const a=document.getElementById(c); if(a){ navigator.clipboard&&navigator.clipboard.writeText(a.getAttribute('href')); setMsg('Copied to clipboard.','ok'); } }
-  if(o){ const a=document.getElementById(o); if(a){ window.open(a.getAttribute('href'),'_blank'); } }
-});
-key.onkeydown=e=>{ if(e.key==='Enter') go.click(); };
+/* renderAccount maps the REAL backend fields to the theme rows */
+function renderAccount(a){
+  a=a||{};
+  const pick=(...ks)=>{ for(const k of ks){ const v=val(a[k]); if(v!==null) return v; } return null; };
+  const rows=[];
+  const add=(label,value)=>{ rows.push([label,(value===undefined||value===null||value==='')?'—':value]); };
+  add('State', pick('status','state') || 'Active');
+  add('Plan', pick('plan') || 'Premium');
+  add('Session specifications', pick('video_quality','quality') || 'UHD');
+  add('Max Streams', pick('max_streams','streams') || '4 Screens');
+  add('Profile Slots', pick('profile_slots','num_profiles') || '5 Slots');
+  add('Device Lock', pick('device_lock','deviceLimit') || '1-Device Locked');
+  const cc=pick('country','countryCode');const flag=pick('country_flag');
+  add('Region / Country', (flag?flag+' ':'')+(cc||'Global'));
+  add('Profile', pick('profile','email') || '—');
+  add('License Key', CURRENT_KEY||'—');
+  add('Subscription Validity', pick('validity','next_billing','nextBillingDate','member_since') || 'Active');
+  acard.querySelectorAll('.row').forEach(e=>e.remove());
+  rows.forEach(function(r){
+    var row=document.createElement('div');row.className='row';
+    var em=document.createElement('em');em.textContent=r[0];
+    var b=document.createElement('b');b.textContent=String(r[1]);
+    row.appendChild(em);row.appendChild(b);acard.appendChild(row);
+  });
+  acard.classList.add('show');
+}
+keyEl.onkeydown=function(e){if(e.key==='Enter')go.click()};
 </script>
 </body>
 </html>

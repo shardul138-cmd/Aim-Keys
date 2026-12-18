@@ -4,81 +4,72 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aim Keys — Owner Panel</title>
-<style>
-:root{--bg:#0b0f17;--card:#101725;--border:#1e2940;--accent:#ff2d55;--gold:#f5c518;--ok:#3ddc84;--txt:#e8eAF0;--mut:#8b94a7}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:32px 16px;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:0;z-index:-2;background:var(--bg)}
-.orb{position:fixed;z-index:-1;filter:blur(80px);opacity:.35;border-radius:50%;animation:drift 24s ease-in-out infinite alternate}
-.orb.a{width:420px;height:420px;background:#ff2d55;top:-120px;left:-80px}
-.orb.b{width:360px;height:360px;background:#f5c518;bottom:-100px;right:-60px;animation-delay:-8s}
-.orb.c{width:300px;height:300px;background:#3ddc84;top:40%;left:55%;animation-delay:-16s}
-@keyframes drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(60px,40px,0) scale(1.15)}}
-.wrap{width:100%;max-width:760px}
-.logo{font-size:1.6rem;font-weight:800;text-align:center}
-.logo b{color:var(--accent)}
-.card{background:rgba(16,23,37,.85);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:18px;backdrop-filter:blur(10px)}
-h2{font-size:1.05rem;margin-bottom:14px;color:var(--gold)}
-label{display:block;font-size:.82rem;color:var(--mut);margin:12px 0 6px}
-input,textarea{width:100%;padding:12px;background:#0a0e16;border:1px solid var(--border);border-radius:8px;color:var(--txt);font-size:.95rem;outline:none}
-textarea{min-height:150px;font-family:monospace;resize:vertical}
-button{padding:13px;border:none;border-radius:8px;background:linear-gradient(135deg,var(--accent),#c81e42);color:#fff;font-weight:700;cursor:pointer;margin-top:14px;width:100%}
-button.alt{background:#1a2440;border:1px solid var(--border)}
-button.small{width:auto;padding:6px 12px;margin:0 0 0 6px;font-size:.75rem;background:#3a1620;border:1px solid #5c2333}
-button.small.check{background:#122a1c;border-color:#1d4230}
-button.small.replace{background:#25191d;border-color:#4a2a34}
-.stat{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.stat div{background:#0a0e16;border:1px solid var(--border);border-radius:8px;padding:14px}
-.stat b{display:block;font-size:1.4rem;color:var(--gold)}
-.stat span{font-size:.75rem;color:var(--mut)}
-.keys{background:#0a0e16;border:1px solid var(--border);border-radius:8px;padding:14px;margin-top:12px;font-family:monospace;font-size:.85rem;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow:auto}
-.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dashed #1a2338;font-family:monospace;font-size:.82rem}
-.row .left{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
-.tag{font-size:.65rem;padding:2px 7px;border-radius:20px;background:#122a1c;color:var(--ok);margin-left:6px}
-.tag.dead{background:#2a1218;color:#ff5c5c}
-.tag.ok{background:#122a1c;color:var(--ok)}
-.tag.bad{background:#2a1218;color:#ff5c5c}
-.stocklist{margin-top:12px}
-.stockrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:#0a0e16;margin-bottom:8px;font-family:monospace;font-size:.8rem}
-.stockrow .cookie{word-break:break-all;flex:1;min-width:0;color:var(--mut)}
-.stockrow .right{display:flex;gap:6px;flex-shrink:0}
-.hint{font-size:.75rem;color:var(--mut);margin-top:8px}
-.msgline{font-size:.8rem;margin-top:8px;color:var(--mut)}
-.msgline.err{color:#ff5c5c}
-.msgline.ok{color:var(--ok)}
-</style>
+<meta name="description" content="Aim Keys owner panel: manage stock cookies, mint license keys and monitor redeems.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23061A12'/%3E%3Cpath d='M9 20 16 8l7 12-7 4z' fill='%23D6AE55'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/theme.css">
 </head>
-<body>
-<div class="orb a"></div><div class="orb b"></div><div class="orb c"></div>
-<div class="wrap">
-  <div class="logo">Aim <b>Keys</b> — Owner Panel</div>
-  <div class="card" id="loginCard">
+<body class="admin-page">
+
+<div class="forest-backdrop" aria-hidden="true">
+  <div style="position:absolute;inset:0;background:
+    radial-gradient(120% 90% at 50% 0%,rgba(38,116,71,.25) 0%,rgba(3,11,7,0) 55%),
+    linear-gradient(180deg,rgba(3,11,7,.35) 0%,rgba(3,11,7,.88) 78%,var(--bg) 100%)"></div>
+</div>
+<canvas id="bg" aria-hidden="true"></canvas>
+
+<nav class="nav" aria-label="Main">
+  <a class="brand" href="/">Aim <b>Keys</b></a>
+  <a class="link" href="/">Redeem page</a>
+</nav>
+
+<div class="wrap admin-wrap">
+  <div class="logo admin-logo">Aim <b>Keys</b> — Owner Panel</div>
+
+  <!-- Login -->
+  <div class="card glow-card admin-card" id="loginCard" data-reveal>
     <h2>Login</h2>
-    <label>Username</label><input id="u" autocomplete="username">
-    <label>Password</label><input id="p" type="password" autocomplete="current-password">
-    <button id="login">Sign in</button>
-    <div class="msgline err" id="loginMsg"></div>
+    <label for="u">Username</label><input id="u" autocomplete="username">
+    <label for="p">Password</label><input id="p" type="password" autocomplete="current-password">
+    <button class="btn gold" id="login" style="width:100%">Sign in</button>
+    <div class="status" id="loginStatus"></div>
   </div>
-  <div class="card" id="panelCard" style="display:none">
+
+  <!-- Panel -->
+  <div class="card admin-card" id="panelCard" style="display:none">
     <h2>Overview</h2>
     <div class="stat" id="stats"></div>
-    <h2 style="margin-top:24px">Stock cookies</h2>
-    <label>Paste cookies (.txt / netscape / json)</label>
-    <textarea id="stock" placeholder="Paste Netflix cookies here..."></textarea>
-    <button id="upload">Add to stock</button>
-    <button class="alt" id="purge">Purge dead cookies</button>
-    <h2 style="margin-top:24px">Live stock</h2>
-    <div class="hint">Check a cookie to test it, or replace a dead one to give the customer fresh links (dead cookie is auto-removed).</div>
-    <div class="stocklist" id="stockList"></div>
-    <h2 style="margin-top:24px">Keys</h2>
-    <label>Create unlimited keys</label>
-    <input id="n" type="number" value="10" min="1" max="500" style="margin-bottom:4px">
-    <label>Prefix</label><input id="prefix" value="AK">
-    <button id="mint">Mint keys</button>
-    <button class="alt" id="listkeys">Refresh key list</button>
-    <div class="keys" id="keysBox">—</div>
+
+    <div class="sep">
+      <h2>Stock cookies</h2>
+      <label for="stock">Paste cookies (.txt / netscape / json)</label>
+      <textarea id="stock" placeholder="Paste Netflix cookies here..." spellcheck="false"></textarea>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn emerald" id="upload">Add to stock</button>
+        <button class="btn alt" id="purge">Purge dead cookies</button>
+      </div>
+      <div class="stocklist" id="stockList"></div>
+    </div>
+
+    <div class="sep">
+      <h2>Keys</h2>
+      <label for="n">Create unlimited keys</label>
+      <input id="n" type="number" value="10" min="1" max="500" inputmode="numeric">
+      <label for="prefix" style="margin-top:12px">Prefix</label>
+      <input id="prefix" value="AK">
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn gold" id="mint">Mint keys</button>
+        <button class="btn alt" id="listkeys">Refresh key list</button>
+      </div>
+      <div class="keys" id="keysBox">—</div>
+    </div>
+
+    <div class="status" id="status" role="status"></div>
   </div>
 </div>
+
+<script src="assets/forest.js"></script>
+<script src="assets/theme.js"></script>
 <script>
 async function j(url, body){
   const r = await fetch(url, {method: body?'POST':'GET', headers: body?{'Content-Type':'application/json'}:{}, body: body?JSON.stringify(body):undefined});
@@ -87,20 +78,17 @@ async function j(url, body){
   data.status = r.status;
   return data;
 }
+const status=document.getElementById('status');
+function s(text, cls){status.textContent=text;status.className='status '+(cls||'');}
 document.getElementById('login').onclick = async () => {
-  const m = document.getElementById('loginMsg');
-  m.textContent = '';
   const r = await j('/api/login', {user: document.getElementById('u').value, pass: document.getElementById('p').value});
-  if (r.ok) { showPanel(); }
-  else { m.textContent = (r.err || 'bad credentials'); }
+  if (r.ok) { showPanel(); } else { s('bad credentials','err'); }
 };
-document.getElementById('u').onkeydown = e => { if(e.key==='Enter') document.getElementById('p').focus(); };
-document.getElementById('p').onkeydown = e => { if(e.key==='Enter') document.getElementById('login').click(); };
+document.getElementById('p').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('login').click(); });
 function showPanel(){
   document.getElementById('loginCard').style.display='none';
   document.getElementById('panelCard').style.display='block';
   refresh();
-  loadStock();
 }
 async function refresh(){
   const r = await j('/api/admin/stats');
@@ -110,28 +98,27 @@ async function refresh(){
     '<div><span>Keys total</span><b>'+r.keys_total+'</b></div>'+
     '<div><span>Keys revoked</span><b>'+r.keys_revoked+'</b></div>'+
     '<div><span>Redeems</span><b>'+r.redeems+'</b></div>';
+  document.querySelectorAll('#stats b').forEach(b=>{ b.setAttribute('data-count', b.textContent); window.akCountUp && window.akCountUp(b); });
   loadKeys();
+  loadStock();
 }
 async function loadKeys(){
-  const r = await j('/api/admin/keys');
   const box = document.getElementById('keysBox');
-  if (!r.ok) { box.textContent = 'Failed to load keys.'; return; }
-  if (!r.keys || !r.keys.length) { box.textContent = 'No keys yet. Mint some above.'; return; }
+  box.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+  const r = await j('/api/admin/keys');
+  if (!r.ok || !r.keys.length) { box.innerHTML = '<div class="empty">No keys yet. Mint some above.</div>'; return; }
   box.innerHTML = '';
   r.keys.slice().reverse().forEach(k => {
     const row = document.createElement('div');
     row.className = 'row';
     const left = document.createElement('span');
-    left.className = 'left';
-    const txt = document.createElement('span');
-    txt.textContent = k.key;
-    left.appendChild(txt);
+    left.textContent = k.key;
     if (k.pinned) { const t=document.createElement('span'); t.className='tag'; t.textContent='pinned'; left.appendChild(t); }
     if (k.revoked) { const t=document.createElement('span'); t.className='tag dead'; t.textContent='revoked'; left.appendChild(t); }
     row.appendChild(left);
     if (!k.revoked) {
       const b = document.createElement('button');
-      b.className = 'small'; b.textContent = 'revoke';
+      b.className = 'btn small'; b.textContent = 'revoke';
       b.onclick = async () => {
         if (!confirm('Revoke '+k.key+' ?')) return;
         const res = await j('/api/admin/revoke', {key: k.key});
@@ -144,67 +131,51 @@ async function loadKeys(){
 }
 async function loadStock(){
   const list = document.getElementById('stockList');
+  list.innerHTML = '<div class="status">…</div>';
   const r = await j('/api/admin/stock');
-  if (!r.ok) { list.textContent = 'Failed to load stock.'; return; }
-  if (!r.stock || !r.stock.length) { list.textContent = 'No cookies in stock yet.'; return; }
-  list.innerHTML = '';
-  r.stock.forEach(entry => {
-    const row = document.createElement('div');
-    row.className = 'stockrow';
-    const c = document.createElement('span');
-    c.className = 'cookie';
-    c.textContent = entry.masked;
-    row.appendChild(c);
-    const right = document.createElement('span');
-    right.className = 'right';
-    const chk = document.createElement('button');
-    chk.className = 'small check'; chk.textContent = 'check';
-    chk.onclick = async () => {
-      chk.disabled = true; chk.textContent = '…';
-      const res = await j('/api/admin/check_cookie', {id: entry.id, cookie: entry.value});
-      chk.disabled = false;
-      const badge = row.querySelector('.status') || (()=>{const s=document.createElement('span'); s.className='tag status'; right.insertBefore(s, chk); return s;})();
-      if (res.ok && res.working) { badge.className = 'tag ok status'; badge.textContent = 'working'; }
-      else { badge.className = 'tag bad status'; badge.textContent = 'EXPIRED'; }
-      chk.textContent = 'check';
-      refresh(); loadStock();
+  if (!r.ok) { list.innerHTML = '<div class="status err">'+ (r.err||'failed to load stock') +'</div>'; return; }
+  if (!r.stock || !r.stock.length) { list.innerHTML = '<div class="status">No cookies in stock.</div>'; return; }
+  list.innerHTML='';
+  r.stock.forEach(c => {
+    const row=document.createElement('div');row.className='srow';
+    const lab=document.createElement('span');lab.textContent=c.masked||c.id||'cookie';
+    const btns=document.createElement('span');
+    const chk=document.createElement('button');chk.className='btn small';chk.textContent='check';
+    chk.onclick=async()=>{
+      chk.disabled=true;
+      const res=await j('/api/admin/check_cookie',{id:c.id, cookie:c.value});
+      chk.disabled=false;
+      if(res.ok){ lab.textContent=(c.masked||c.id)+' '+(res.working?'✅':'❌'); }
+      else { s(res.err||'check failed','err'); }
     };
-    const rep = document.createElement('button');
-    rep.className = 'small replace'; rep.textContent = 'replace';
-    rep.onclick = async () => {
-      if (!confirm('Replace this cookie with a fresh one and hand the customer new links?')) return;
-      rep.disabled = true; rep.textContent = '…';
-      const res = await j('/api/admin/replace_cookie', {id: entry.id, cookie: entry.value});
-      rep.disabled = false; rep.textContent = 'replace';
-      if (res.ok) {
-        alert('Replaced. New links ready:\n\nPC: '+res.links.pc+'\nMobile: '+res.links.mobile+'\nTV: '+res.links.tv);
-        refresh(); loadStock();
-      } else {
-        alert(res.err || 'replace failed');
-      }
+    const rep=document.createElement('button');rep.className='btn small alt';rep.textContent='replace';
+    rep.onclick=async()=>{
+      if(!confirm('Replace this cookie with a working one?'))return;
+      const res=await j('/api/admin/replace_cookie',{id:c.id, cookie:c.value});
+      if(res.ok){ s('Replaced. New links ready (PC/Mobile/TV).','ok'); loadStock(); refresh(); }
+      else { s(res.err||'replace failed','err'); }
     };
-    right.appendChild(chk);
-    right.appendChild(rep);
-    row.appendChild(right);
+    btns.appendChild(chk);btns.appendChild(rep);
+    row.appendChild(lab);row.appendChild(btns);
     list.appendChild(row);
   });
 }
 document.getElementById('upload').onclick = async () => {
   const r = await j('/api/admin/upload', {text: document.getElementById('stock').value});
-  if (r.ok) { alert('Added '+r.added+' cookies. Total '+r.total); document.getElementById('stock').value=''; refresh(); loadStock(); }
-  else alert((r.err||'failed')+(r.hint?('\n'+r.hint):''));
+  if (r.ok) { s('Added '+r.added+' cookies. Total '+r.total,'ok'); document.getElementById('stock').value=''; refresh(); }
+  else s(r.err || 'failed — sign in again','err');
 };
 document.getElementById('purge').onclick = async () => {
-  if (!confirm('Test every cookie and remove dead ones? This can take a while.')) return;
+  if (!confirm('Test every cookie and remove dead ones?')) return;
   const r = await j('/api/purge');
-  if (r.ok) { alert('Purged '+r.purged+' dead. '+r.remaining+' left'); refresh(); loadStock(); }
-  else alert(r.err || 'failed');
+  if (r.ok) { s('Purged '+r.purged+' dead. '+r.remaining+' left','ok'); refresh(); }
+  else s(r.err || 'failed','err');
 };
 document.getElementById('mint').onclick = async () => {
   const n = parseInt(document.getElementById('n').value) || 1;
   const r = await j('/api/admin/mint', {n: n, prefix: document.getElementById('prefix').value});
   if (r.ok) { document.getElementById('keysBox').textContent = r.keys.join('\n'); refresh(); }
-  else alert((r.err||'failed')+(r.hint?('\n'+r.hint):''));
+  else s(r.err || 'failed','err');
 };
 document.getElementById('listkeys').onclick = loadKeys;
 (async () => {
