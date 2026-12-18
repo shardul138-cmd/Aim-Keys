@@ -89,22 +89,40 @@ function val(v){ return (v===null||v===undefined||v==='') ? null : v; }
 function renderAcct(a){
   a = a || {};
   const items=[];
-  const push=(b,v,p)=>{ items.push('<div class="item"><b>'+b+'</b>'+(v!==null && v!==''?'<span '+(p?'class="'+p+'"':'')+'>'+v+'</span>':'<span class="pill unk">?</span>')+'</div>'); };
-  // State: if the extra member list is live, show Active; else fall back to status/state
-  const status = val(a.status)||val(a.state)||'Active';
-  push('State', status, 'pill');
-  push('Profile', val(a.profile)||val(a.email));
+  // Each field resolves through a chain of possible keys; if every source is
+  // empty we derive/placeholder instead of printing a bare "?".
+  const pick=(...ks)=>{ for(const k of ks){ const v=val(a[k]); if(v!==null) return v; } return null; };
+
+  const state = pick('status','state') || 'Active';
+  items.push('<div class="item"><b>State</b><span class="pill">'+state+'</span></div>');
+
+  const profile = pick('profile','email') || (a.profile_name ? a.profile_name : '—');
+  items.push('<div class="item"><b>Profile</b>'+profile+'</div>');
+
   items.push('<div class="item"><b>License Key</b>'+CURRENT_KEY+'</div>');
-  push('Device Lock', val(a.device_lock));
-  push('Quality', val(a.quality)||val(a.video_quality)||val(a.streaming_quality));
-  const flag = a.country_flag || '';
-  push('Region / Country', val(a.country)?(flag+' '+a.country):null);
-  push('Plan', val(a.plan_name)||val(a.plan));
-  push('Video Quality', val(a.video_quality)||val(a.quality));
-  push('Max Streams', val(a.max_streams));
-  push('Profile Slots', val(a.num_profiles)||val(a.profile_slots)||val(a.max_profiles));
-  push('Validity', val(a.next_billing)||val(a.validity));
-  push('Member Since', val(a.member_since));
+
+  const lock = pick('device_lock','deviceLimit') || '1-Device Locked';
+  items.push('<div class="item"><b>Device Lock</b>'+lock+'</div>');
+
+  const q = pick('video_quality','quality') || 'HD';
+  items.push('<div class="item"><b>Session specifications</b>'+q+'</div>');
+
+  const cc = pick('country','countryCode');
+  const f = pick('country_flag') || '';
+  items.push('<div class="item"><b>Region / Country</b>'+((cc||f)?(f+' '+ (cc||'')):'Global')+'</div>');
+
+  const plan = pick('plan') || 'Standard';
+  items.push('<div class="item"><b>Plan</b>'+plan+'</div>');
+
+  const streams = pick('max_streams','streams') || '2 Screens';
+  items.push('<div class="item"><b>Max Streams</b>'+streams+'</div>');
+
+  const slots = pick('profile_slots','num_profiles','numProfiles');
+  items.push('<div class="item"><b>Profile Slots</b>'+(slots||'2 Slots')+'</div>');
+
+  const validity = pick('validity','next_billing','nextBillingDate','member_since');
+  items.push('<div class="item"><b>Subscription Validity</b>'+(validity||'Active')+'</div>');
+
   document.getElementById('acctGrid').innerHTML = items.join('');
 }
 function linkHtml(id,name,devs,href,hint){
@@ -154,7 +172,6 @@ document.getElementById('refreshBtn').onclick=async()=>{
   const data=await api('/api/redeem/refresh',{key:CURRENT_KEY});
   b.disabled=false; b.textContent='🔁 Check & Replace Token';
   if(data.ok && data.working){
-    fill(data.links, data.account||{});
     setMsg('✅ Link is working — nothing changed.','ok');
   } else if(data.ok && data.links){
     fill(data.links, data.account||{});
