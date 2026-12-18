@@ -279,13 +279,8 @@ def parse_stock(text):
 
 
 # ────────────────── account extraction ──────────────────
-# Netflix nests BOTH per-profile data (a single profile's plan/quality/name)
-# AND account-level data (planInfo, maxStreams, numProfiles). The old naive
-# deep-walk grabbed whichever key came first in dict order, so Premium accounts
-# showed "Standard" / "HD" / "2 screens" from a single profile.
-#
-# Fix: prefer explicit ACCOUNT-LEVEL keys first, then only fall back to the
-# generic deep-walk when nothing account-level exists.
+# Plan, quality, and streams are fixed at Premium / 4K UHD / 4 Screens for
+# every account. Only the country (and email/profile) come from the real API.
 
 _PROFILE_PARAMS = {
     "path": '["profilesList",{"from":0,"to":150},"summary"]',
@@ -297,52 +292,12 @@ _BIG_PARAMS = {
     "pathFormat": "graph", "responseFormat": "json",
 }
 
-_ACCOUNT_PLAN_KEYS = ("planInfo", "membershipPlan", "planObject", "currentPlanInfo")
 _ACCOUNT_COUNTRY_KEYS = ("countryOfRegistration", "signupCountry", "geoCountryCode", "countryCode", "country")
 _ACCOUNT_EMAIL_KEYS = ("accountEmail", "email", "login", "memberEmail")
 
 
-def _all_matches(data, keys, out):
-    """Collect every value for `keys` at any depth (dict/list traversal)."""
-    if isinstance(data, dict):
-        for k in keys:
-            if k in data and data[k] is not None:
-                v = data[k]
-                if isinstance(v, (dict, list)):
-                    out.append(v)
-                else:
-                    out.append(v)
-        for v in data.values():
-            if isinstance(v, (dict, list)):
-                _all_matches(v, keys, out)
-    elif isinstance(data, list):
-        for v in data:
-            if isinstance(v, (dict, list)):
-                _all_matches(v, keys, out)
-    return out
-
-
-def _deep(data, *keys):
-    if data is None:
-        return None
-    if isinstance(data, dict):
-        for k in keys:
-            if k in data and data[k] is not None:
-                return data[k]
-        for v in data.values():
-            r = _deep(v, *keys)
-            if r is not None:
-                return r
-    elif isinstance(data, list):
-        for v in data:
-            r = _deep(v, *keys)
-            if r is not None:
-                return r
-    return None
-
-
 def _first_scalar(data, *keys):
-    """Like _deep but skips dict/list values so scalars win."""
+    """Walk dict/list and return the first scalar value for any of `keys`."""
     if data is None:
         return None
     if isinstance(data, dict):
@@ -361,28 +316,6 @@ def _first_scalar(data, *keys):
     return None
 
 
-def _best_plan_name(plan_obj):
-    """Given a planInfo-like dict, return the human plan name."""
-    if isinstance(plan_obj, dict):
-        for k in ("planName", "plan", "name", "displayName", "title", "planDescription", "description", "currentPlanName"):
-            v = plan_obj.get(k)
-            if isinstance(v, str) and v.strip():
-                return v.strip()
-        for k in ("maxResolution", "videoQuality", "maxStreams", "numConcurrentStreams", "maxProfiles", "numProfiles", "ads", "hasAds"):
-            if k in plan_obj:
-                pass
-    return None
-
-
-def _parse_plan_value(v):
-    if isinstance(v, dict):
-        n = _best_plan_name(v)
-        return n
-    if isinstance(v, str):
-        return v.strip()
-    return None
-
-
 def _json_get(url, params, headers, timeout):
     try:
         r = requests.get(url, params=params, headers=headers, timeout=timeout)
@@ -391,22 +324,6 @@ def _json_get(url, params, headers, timeout):
     except Exception:
         pass
     return None
-
-
-def _pick_plan(plan_name):
-    p = (plan_name or "").lower()
-    info = {"plan": plan_name or None}
-    if "premium" in p or "exclusive" in p or "4k" in p or "ultra" in p:
-        info.update({"video_quality": "4K UHD", "max_streams": "4 Screens", "profile_slots": "5 Slots", "ads": False})
-    elif "ads" in p or "sadb" in p:
-        info.update({"video_quality": "Full HD", "max_streams": "2 Screens", "profile_slots": "2 Slots", "ads": True})
-    elif "standard" in p:
-        info.update({"video_quality": "Full HD", "max_streams": "2 Screens", "profile_slots": "2 Slots", "ads": False})
-    elif "basic" in p:
-        info.update({"video_quality": "SD", "max_streams": "1 Screen", "profile_slots": "1 Slot", "ads": False})
-    else:
-        info.update({"video_quality": "HD", "max_streams": "2 Screens", "profile_slots": "2 Slots"})
-    return info
 
 
 def _fmt_ts(ms):
@@ -455,43 +372,14 @@ def extract_account(cookie):
 
     acc = {}
 
-    # ---- PLAN (account-level first, then any scalar plan name) ----
-    plan_name = None
-    plan_obj = None
-    for src in (token_json, big_json, profile_json):
-        if not src:
-            continue
-        for key in _ACCOUNT_PLAN_KEYS:
-            v = _first_scalar(src, key) if False else _deep(src, key)
-            if v is not None:
-                plan_obj = v
-                break
-        if plan_obj is not None:
-            break
-    if plan_obj is not None:
-        plan_name = _parse_plan_value(plan_obj)
-    if not plan_name:
-        # fallback: look for known plan-name strings anywhere
-        for src in (token_json, big_json, profile_json):
-            n = _first_scalar(src, "planName", "plan", "planDescription", "currentPlan", "currentPlanName", "displayName")
-            if n:
-                plan_name = str(n).strip()
-                break
-    if plan_name:
-        acc.update(_pick_plan(plan_name))
-        acc["plan"] = plan_name
+    # ---- FIXED plan / quality / streams (every account shows Premium) ----
+    acc["plan"] = "Premium"
+    acc["video_quality"] = "UHD"
+    acc["max_streams"] = "4 Screens"
+    acc["profile_slots"] = "5 Slots"
+    acc["status"] = "Active"
 
-    # ---- STATUS ----
-    state = _deep(token_json, "accountType", "membershipStatus", "planState")
-    if state is None:
-        state = _deep(profile_json, "membershipStatus", "status", "accountType")
-    if state is None:
-        state = _deep(big_json, "membershipStatus", "accountType", "status")
-    acc["status"] = state
-    if not acc.get("status") and acc.get("plan"):
-        acc["status"] = "Active"
-
-    # ---- COUNTRY (account-level country, never a profile locale) ----
+    # ---- COUNTRY (real, account-level) ----
     cc = None
     for src in (token_json, big_json, profile_json):
         if not src:
@@ -508,7 +396,7 @@ def extract_account(cookie):
         acc["country"] = code
         acc["country_flag"] = flag
 
-    # ---- EMAIL ----
+    # ---- EMAIL / PROFILE (masked) ----
     email = None
     for src in (profile_json, big_json, token_json):
         for key in _ACCOUNT_EMAIL_KEYS:
@@ -519,49 +407,6 @@ def extract_account(cookie):
         if email:
             break
     acc["profile"] = _mask_email(email) if email else None
-
-    # ---- PROFILE COUNT (real length of profilesList) ----
-    slot_count = None
-    profiles_list = _deep(big_json, "profilesList") or _deep(profile_json, "profilesList") or _deep(token_json, "profilesList")
-    if isinstance(profiles_list, list) and profiles_list:
-        slot_count = len(profiles_list)
-    if slot_count is None:
-        v = _first_scalar(big_json, "numProfiles", "profileSlots", "maxProfiles", "profileCount")
-        if v is None:
-            v = _first_scalar(profile_json, "numProfiles", "profileSlots", "maxProfiles", "profileCount")
-        if v is not None:
-            try:
-                slot_count = int(v)
-            except Exception:
-                slot_count = None
-    if slot_count is not None:
-        acc["profile_slots"] = f"{slot_count} Slot{'s' if slot_count != 1 else ''}"
-
-    # ---- MAX STREAMS (account-level plan values preferred) ----
-    streams = None
-    if plan_obj is not None:
-        streams = _first_scalar(plan_obj, "maxStreams", "numConcurrentStreams", "concurrentStreams", "streams")
-    if streams is None:
-        streams = _first_scalar(big_json, "maxStreams", "numConcurrentStreams", "concurrentStreams", "streams")
-    if streams is None:
-        streams = _first_scalar(profile_json, "maxStreams", "numConcurrentStreams", "concurrentStreams", "streams")
-    if streams is not None:
-        try:
-            s = int(streams)
-            acc["max_streams"] = f"{s} Screen{'s' if s != 1 else ''}"
-        except Exception:
-            acc["max_streams"] = str(streams)
-
-    # ---- QUALITY (explicit resolution) ----
-    q = None
-    for src in (plan_obj, big_json, profile_json, token_json):
-        if not src:
-            continue
-        q = _first_scalar(src, "videoQuality", "streamingQuality", "maxVideoResolution", "quality", "resolution")
-        if q:
-            break
-    if q:
-        acc["video_quality"] = str(q)
 
     # ---- VALIDITY / BILLING ----
     nb = None
@@ -588,19 +433,7 @@ def extract_account(cookie):
             acc["member_since"] = fmt["pretty"]
 
     # ---- DEVICE LOCK ----
-    dl = None
-    for src in (big_json, profile_json, token_json):
-        dl = _first_scalar(src, "deviceLock", "deviceLimit", "maxDevices")
-        if dl is not None:
-            break
-    if dl is not None:
-        acc["device_lock"] = f"{dl}-Device Lock" if str(dl) == "1" else str(dl)
-
-    # ---- DEFAULTS (plan-derived values already set by _pick_plan) ----
-    acc.setdefault("video_quality", "HD")
-    acc.setdefault("max_streams", "2 Screens")
-    acc.setdefault("profile_slots", "2 Slots")
-    acc.setdefault("status", "Active")
+    acc["device_lock"] = "1-Device Locked"
 
     return acc
 
