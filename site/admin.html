@@ -38,6 +38,8 @@ button.small.replace{background:#25191d;border-color:#4a2a34}
 .tag.dead{background:#2a1218;color:#ff5c5c}
 .tag.ok{background:#122a1c;color:var(--ok)}
 .tag.bad{background:#2a1218;color:#ff5c5c}
+.tag.warn{background:#2a2412;color:#f5c518}
+.tag.mut{background:#1a2440;color:var(--mut)}
 .stocklist{margin-top:12px}
 .stockrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:#0a0e16;margin-bottom:8px;font-family:monospace;font-size:.8rem}
 .stockrow .cookie{word-break:break-all;flex:1;min-width:0;color:var(--mut)}
@@ -46,11 +48,16 @@ button.small.replace{background:#25191d;border-color:#4a2a34}
 .msgline{font-size:.8rem;margin-top:8px;color:var(--mut)}
 .msgline.err{color:#ff5c5c}
 .msgline.ok{color:var(--ok)}
-.filterbar{display:flex;gap:8px;align-items:center;margin-top:12px}
-.filterbar input{flex:1;margin:0}
-.pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
-.pager button{width:auto;margin:0;padding:7px 14px;font-size:.8rem}
-.pager .count{font-size:.78rem;color:var(--mut)}
+.bulkcounts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.bulkcounts div{background:#0a0e16;border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center}
+.bulkcounts b{display:block;font-size:1.2rem}
+.bulkcounts span{font-size:.68rem;color:var(--mut)}
+.bulkcounts .c-redeemed b{color:var(--ok)}
+.bulkcounts .c-unredeemed b{color:var(--gold)}
+.bulkcounts .c-revoked b{color:#ff5c5c}
+.bulkcounts .c-not_working b{color:#ff5c5c}
+.bulkrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:#0a0e16;margin-bottom:6px;font-family:monospace;font-size:.8rem}
+.bulkrow .k{word-break:break-all;flex:1;min-width:0}
 </style>
 </head>
 <body>
@@ -74,33 +81,24 @@ button.small.replace{background:#25191d;border-color:#4a2a34}
     <button class="alt" id="purge">Purge dead cookies</button>
     <h2 style="margin-top:24px">Live stock</h2>
     <div class="hint">Check a cookie to test it, or replace a dead one to give the customer fresh links (dead cookie is auto-removed).</div>
-    <div class="filterbar"><input id="stockSearch" placeholder="Search cookies…"></div>
     <div class="stocklist" id="stockList"></div>
-    <div class="pager" id="stockPager" style="display:none">
-      <button class="alt" id="stockPrev">‹ Prev</button>
-      <span class="count" id="stockCount"></span>
-      <button class="alt" id="stockNext">Next ›</button>
-    </div>
     <h2 style="margin-top:24px">Keys</h2>
     <label>Create unlimited keys</label>
     <input id="n" type="number" value="10" min="1" max="500" style="margin-bottom:4px">
     <label>Prefix</label><input id="prefix" value="AK">
     <button id="mint">Mint keys</button>
     <button class="alt" id="listkeys">Refresh key list</button>
-    <div class="filterbar"><input id="keySearch" placeholder="Search keys…"></div>
     <div class="keys" id="keysBox">—</div>
-    <div class="pager" id="keyPager" style="display:none">
-      <button class="alt" id="keyPrev">‹ Prev</button>
-      <span class="count" id="keyCount"></span>
-      <button class="alt" id="keyNext">Next ›</button>
-    </div>
+    <h2 style="margin-top:24px">Bulk key checker</h2>
+    <div class="hint">Paste up to 1000 keys (one per line, or separated by spaces/commas). It will tell you which are redeemed, unredeemed, revoked, or not working.</div>
+    <textarea id="bulkKeys" placeholder="AK-XXXX-XXXX-XXXX-XXXX&#10;AK-YYYY-YYYY-YYYY-YYYY&#10;..."></textarea>
+    <button id="bulkCheck">Check keys</button>
+    <div class="bulkcounts" id="bulkCounts" style="display:none"></div>
+    <div class="msgline" id="bulkMsg"></div>
+    <div id="bulkResults" style="margin-top:12px"></div>
   </div>
 </div>
 <script>
-const PER_PAGE = 10;
-let stockData = [], stockPage = 0, stockQuery = '';
-let keyData = [], keyPage = 0, keyQuery = '';
-
 async function j(url, body){
   const r = await fetch(url, {method: body?'POST':'GET', headers: body?{'Content-Type':'application/json'}:{}, body: body?JSON.stringify(body):undefined});
   let data = {};
@@ -133,20 +131,13 @@ async function refresh(){
     '<div><span>Redeems</span><b>'+r.redeems+'</b></div>';
   loadKeys();
 }
-
-function renderKeys(){
+async function loadKeys(){
+  const r = await j('/api/admin/keys');
   const box = document.getElementById('keysBox');
-  const pager = document.getElementById('keyPager');
-  const count = document.getElementById('keyCount');
-  const q = keyQuery.trim().toLowerCase();
-  const filtered = keyData.filter(k => !q || (k.key||'').toLowerCase().includes(q));
-  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
-  if (keyPage >= pages) keyPage = pages - 1;
-  if (keyPage < 0) keyPage = 0;
-  const slice = filtered.slice(keyPage*PER_PAGE, keyPage*PER_PAGE+PER_PAGE);
+  if (!r.ok) { box.textContent = 'Failed to load keys.'; return; }
+  if (!r.keys || !r.keys.length) { box.textContent = 'No keys yet. Mint some above.'; return; }
   box.innerHTML = '';
-  if (!filtered.length) { box.textContent = 'No keys match.'; pager.style.display='none'; return; }
-  slice.forEach(k => {
+  r.keys.slice().reverse().forEach(k => {
     const row = document.createElement('div');
     row.className = 'row';
     const left = document.createElement('span');
@@ -169,35 +160,14 @@ function renderKeys(){
     }
     box.appendChild(row);
   });
-  pager.style.display = pages > 1 ? 'flex' : 'none';
-  count.textContent = 'Showing '+(keyPage*PER_PAGE+1)+'–'+Math.min(filtered.length, keyPage*PER_PAGE+PER_PAGE)+' of '+filtered.length;
-  document.getElementById('keyPrev').disabled = keyPage === 0;
-  document.getElementById('keyNext').disabled = keyPage >= pages-1;
 }
-
-async function loadKeys(){
-  const r = await j('/api/admin/keys');
-  const box = document.getElementById('keysBox');
-  if (!r.ok) { box.textContent = 'Failed to load keys.'; return; }
-  if (!r.keys || !r.keys.length) { box.textContent = 'No keys yet. Mint some above.'; document.getElementById('keyPager').style.display='none'; return; }
-  keyData = r.keys.slice().reverse();
-  keyPage = 0;
-  renderKeys();
-}
-
-function renderStock(){
+async function loadStock(){
   const list = document.getElementById('stockList');
-  const pager = document.getElementById('stockPager');
-  const count = document.getElementById('stockCount');
-  const q = stockQuery.trim().toLowerCase();
-  const filtered = stockData.filter(e => !q || (e.masked||'').toLowerCase().includes(q));
-  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
-  if (stockPage >= pages) stockPage = pages - 1;
-  if (stockPage < 0) stockPage = 0;
-  const slice = filtered.slice(stockPage*PER_PAGE, stockPage*PER_PAGE+PER_PAGE);
+  const r = await j('/api/admin/stock');
+  if (!r.ok) { list.textContent = 'Failed to load stock.'; return; }
+  if (!r.stock || !r.stock.length) { list.textContent = 'No cookies in stock yet.'; return; }
   list.innerHTML = '';
-  if (!filtered.length) { list.textContent = 'No cookies match.'; pager.style.display='none'; return; }
-  slice.forEach(entry => {
+  r.stock.forEach(entry => {
     const row = document.createElement('div');
     row.className = 'stockrow';
     const c = document.createElement('span');
@@ -237,29 +207,7 @@ function renderStock(){
     row.appendChild(right);
     list.appendChild(row);
   });
-  pager.style.display = pages > 1 ? 'flex' : 'none';
-  count.textContent = 'Showing '+(stockPage*PER_PAGE+1)+'–'+Math.min(filtered.length, stockPage*PER_PAGE+PER_PAGE)+' of '+filtered.length;
-  document.getElementById('stockPrev').disabled = stockPage === 0;
-  document.getElementById('stockNext').disabled = stockPage >= pages-1;
 }
-
-async function loadStock(){
-  const list = document.getElementById('stockList');
-  const r = await j('/api/admin/stock');
-  if (!r.ok) { list.textContent = 'Failed to load stock.'; return; }
-  if (!r.stock || !r.stock.length) { list.textContent = 'No cookies in stock yet.'; document.getElementById('stockPager').style.display='none'; return; }
-  stockData = r.stock;
-  stockPage = 0;
-  renderStock();
-}
-
-document.getElementById('stockSearch').oninput = e => { stockQuery = e.target.value; stockPage = 0; renderStock(); };
-document.getElementById('keySearch').oninput = e => { keyQuery = e.target.value; keyPage = 0; renderKeys(); };
-document.getElementById('stockPrev').onclick = () => { if (stockPage>0){ stockPage--; renderStock(); } };
-document.getElementById('stockNext').onclick = () => { stockPage++; renderStock(); };
-document.getElementById('keyPrev').onclick = () => { if (keyPage>0){ keyPage--; renderKeys(); } };
-document.getElementById('keyNext').onclick = () => { keyPage++; renderKeys(); };
-
 document.getElementById('upload').onclick = async () => {
   const r = await j('/api/admin/upload', {text: document.getElementById('stock').value});
   if (r.ok) { alert('Added '+r.added+' cookies. Total '+r.total); document.getElementById('stock').value=''; refresh(); loadStock(); }
@@ -278,6 +226,55 @@ document.getElementById('mint').onclick = async () => {
   else alert((r.err||'failed')+(r.hint?('\n'+r.hint):''));
 };
 document.getElementById('listkeys').onclick = loadKeys;
+const STATUS_LABEL = {
+  redeemed: {text:'Redeemed', cls:'tag ok'},
+  unredeemed: {text:'Unredeemed', cls:'tag'},
+  revoked: {text:'Revoked', cls:'tag dead'},
+  not_working: {text:'Not working', cls:'tag bad'},
+  invalid: {text:'Invalid', cls:'tag mut'}
+};
+document.getElementById('bulkCheck').onclick = async () => {
+  const btn = document.getElementById('bulkCheck');
+  const msg = document.getElementById('bulkMsg');
+  const counts = document.getElementById('bulkCounts');
+  const results = document.getElementById('bulkResults');
+  const text = document.getElementById('bulkKeys').value;
+  if (!text.trim()) { msg.textContent = 'Paste some keys first.'; msg.className = 'msgline err'; return; }
+  btn.disabled = true; btn.textContent = 'Checking…';
+  msg.textContent = ''; msg.className = 'msgline';
+  counts.style.display = 'none';
+  results.innerHTML = '';
+  const r = await j('/api/admin/bulk_check', {keys: text});
+  btn.disabled = false; btn.textContent = 'Check keys';
+  if (!r.ok) { msg.textContent = r.err || 'check failed'; msg.className = 'msgline err'; return; }
+  const c = r.counts;
+  counts.style.display = 'grid';
+  counts.innerHTML =
+    '<div class="c-redeemed"><b>'+c.redeemed+'</b><span>Redeemed</span></div>'+
+    '<div class="c-unredeemed"><b>'+c.unredeemed+'</b><span>Unredeemed</span></div>'+
+    '<div class="c-revoked"><b>'+c.revoked+'</b><span>Revoked</span></div>'+
+    '<div class="c-not_working"><b>'+c.not_working+'</b><span>Not working</span></div>';
+  if (c.invalid) {
+    counts.innerHTML += '<div class="c-invalid"><b>'+c.invalid+'</b><span>Invalid</span></div>';
+  }
+  results.innerHTML = '';
+  r.results.forEach(res => {
+    const row = document.createElement('div');
+    row.className = 'bulkrow';
+    const k = document.createElement('span');
+    k.className = 'k';
+    k.textContent = res.key;
+    row.appendChild(k);
+    const s = STATUS_LABEL[res.status] || STATUS_LABEL.invalid;
+    const tag = document.createElement('span');
+    tag.className = s.cls;
+    tag.textContent = s.text;
+    row.appendChild(tag);
+    results.appendChild(row);
+  });
+  msg.textContent = 'Checked '+r.total+' keys.';
+  msg.className = 'msgline ok';
+};
 (async () => {
   const c = await j('/api/admin/check');
   if (c.ok) showPanel();

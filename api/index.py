@@ -781,6 +781,52 @@ def revoke():
     return jsonify({"ok": True})
 
 
+@app.route("/api/admin/bulk_check", methods=["POST"])
+def bulk_check():
+    if not admin_session():
+        return jsonify({"ok": False, "err": "unauthorized"}), 401
+    d = request.get_json(force=True, silent=True) or {}
+    raw = d.get("keys") or d.get("text") or ""
+    if isinstance(raw, list):
+        keys = [str(k).strip() for k in raw if str(k).strip()]
+    else:
+        keys = [k.strip() for k in re.split(r"[\s,;]+", str(raw)) if k.strip()]
+    keys = list(dict.fromkeys(keys))[:1000]
+    if not keys:
+        return jsonify({"ok": False, "err": "no keys provided"}), 400
+
+    meta = get_meta()
+    all_keys = {k.get("key"): k for k in meta.get("keys", []) if isinstance(k, dict)}
+    revoked = set(meta.get("revoked", []))
+    pins = meta.get("pins", {})
+
+    results = []
+    counts = {"redeemed": 0, "unredeemed": 0, "revoked": 0, "not_working": 0, "invalid": 0}
+    for key in keys:
+        if key not in all_keys:
+            results.append({"key": key, "status": "invalid"})
+            counts["invalid"] += 1
+            continue
+        if key in revoked:
+            results.append({"key": key, "status": "revoked"})
+            counts["revoked"] += 1
+            continue
+        pinned = pins.get(key)
+        if pinned:
+            t = gen_nftoken(pinned)
+            if t:
+                results.append({"key": key, "status": "redeemed"})
+                counts["redeemed"] += 1
+            else:
+                results.append({"key": key, "status": "not_working"})
+                counts["not_working"] += 1
+        else:
+            results.append({"key": key, "status": "unredeemed"})
+            counts["unredeemed"] += 1
+
+    return jsonify({"ok": True, "counts": counts, "results": results, "total": len(keys)})
+
+
 @app.route("/api/admin/stats", methods=["GET"])
 def stats():
     if not admin_session():
