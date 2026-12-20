@@ -153,6 +153,38 @@ footer{position:relative;z-index:2;text-align:center;padding:40px 20px 56px;colo
 footer .admin a{color:var(--gold);text-decoration:none;border-bottom:1px solid transparent;transition:border-color var(--t-fast)}
 footer .admin a:hover{border-color:var(--gold)}
 
+/* ────────────── Checker category ────────────── */
+.checker-card .kicker svg{color:var(--gold)}
+#checkkeys{width:100%;min-height:190px;max-height:190px;resize:none;overflow-y:auto;
+  background:var(--field);border:1px solid var(--border-soft);border-radius:var(--r-md);
+  color:var(--txt);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;
+  line-height:1.7;padding:14px 16px;outline:none;transition:border-color var(--t-fast),box-shadow var(--t-fast)}
+#checkkeys:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(214,174,85,.15)}
+#checkkeys::-webkit-scrollbar{width:9px}
+#checkkeys::-webkit-scrollbar-track{background:rgba(3,11,7,.4);border-radius:8px}
+#checkkeys::-webkit-scrollbar-thumb{background:rgba(214,174,85,.35);border-radius:8px;border:2px solid rgba(3,11,7,.4)}
+#checkkeys::-webkit-scrollbar-thumb:hover{background:rgba(214,174,85,.55)}
+.check-msg{font-size:.9rem;margin-top:10px;text-align:center;min-height:1.2em}
+.check-msg.err{color:var(--err)}
+.check-msg.ok{color:var(--ok)}
+.check-results{margin-top:20px;display:flex;flex-direction:column;gap:8px}
+.check-results:empty{display:none}
+.check-head{font-family:var(--font-body);font-weight:700;font-size:.9rem;letter-spacing:.08em;color:var(--sun);margin-top:10px}
+.check-head:first-child{margin-top:0}
+.check-row{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--field);border:1px solid var(--border-soft);border-radius:var(--r-md);
+  padding:10px 12px;font-size:.85rem;animation:rise .4s var(--ease) both}
+.check-row .check-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--txt);word-break:break-all}
+.check-row .check-badge{flex:none;font-size:.72rem;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+.check-row.ok{border-color:rgba(123,216,165,.35)}
+.check-row.ok .check-badge{color:var(--ok)}
+.check-row.fresh{border-color:var(--border-soft)}
+.check-row.fresh .check-badge{color:var(--cream)}
+.check-row.err{border-color:rgba(255,139,126,.35);background:var(--err-bg)}
+.check-row.err .check-badge{color:var(--err)}
+.check-row.warn{border-color:rgba(214,174,85,.35)}
+.check-row.warn .check-badge{color:var(--gold)}
+
 .admin-page{padding:32px 16px 60px;display:flex;flex-direction:column;align-items:center}
 .admin-wrap{width:100%;max-width:760px}
 .admin-logo{font-family:var(--font-display);font-size:1.5rem;font-weight:700;text-align:center;margin-top:14px}
