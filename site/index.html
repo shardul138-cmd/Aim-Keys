@@ -26,6 +26,7 @@
   <a class="brand" href="#top">Aim <b>Keys</b></a>
   <a class="link" href="#inside">Inside a key</a>
   <a class="link" href="#redeem">Redeem</a>
+  <a class="link" href="#checker">Checker</a>
   <a class="link" href="admin.html">Owner</a>
 </nav>
 
@@ -34,7 +35,8 @@
   <div class="hero-media" data-depth="1" aria-hidden="true">
     <div style="position:absolute;inset:0;background:
       radial-gradient(90% 70% at 50% 30%,rgba(245,216,138,.10) 0%,rgba(3,11,7,0) 55%),
-      radial-gradient(120% 100% at 50% 100%,rgba(6,26,18,.95) 0%,rgba(3,11,7,0) 70%)"></div>
+      radial-gradient(120% 80% at 80% 20%,rgba(255,170,60,.35) 0%,rgba(255,122,26,0) 55%),
+      linear-gradient(160deg,#1a3a2a 0%,#061a12 60%)"></div>
   </div>
   <div class="hero-veil" aria-hidden="true"></div>
   <div class="hero-rays" data-depth="2" aria-hidden="true"></div>
@@ -46,7 +48,7 @@
     <p class="lede">A curated collection of premium digital keys, presented like rare artifacts found along a sunlit forest path. Transparent pricing, instant delivery, no undergrowth.</p>
     <div class="hero-cta">
       <a class="btn gold" href="#redeem">Redeem your key</a>
-      <a class="btn ghost" href="#inside">Inside a key</a>
+      <a class="btn ghost" href="#checker">Check your keys</a>
     </div>
   </div>
   <div class="scroll-cue" aria-hidden="true">Scroll</div>
@@ -118,16 +120,33 @@
             <span class="hint">Open on your phone or PC browser, then enter the sign-in code shown on your TV screen.</span>
           </div>
         </div>
-        <button class="btn ghost" id="refreshBtn" style="width:100%;margin-top:14px">🔁 Check &amp; Replace Token</button>
+        <button class="btn ghost" id="refreshBtn" style="width:100%;margin-top:14px">🔁 Check & Replace Token</button>
         <div class="msg ok" id="msg" role="status"></div>
-        <div class="security-note" id="securityNote" style="display:none;margin-top:14px;padding:12px 14px;border:1px solid rgba(214,174,85,.25);border-radius:10px;background:rgba(214,174,85,.06);font-size:.82rem;line-height:1.5;color:var(--mut, #8b94a7);">
-          <b style="color:var(--gold, #D6AE55);">Instructions</b>
-          <ul style="margin:6px 0 0 18px;padding:0;">
-            <li>If prompted for email or password on Netflix, <b>do not enter credentials</b>. Click <b>“Check &amp; Replace”</b> to obtain a fresh authenticated magic link.</li>
-          </ul>
-        </div>
         <div class="account" id="accountCard"><h3>Account details</h3></div>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- Checker -->
+<section class="section" id="checker">
+  <div class="redeem-shell" data-reveal>
+    <div class="card glow-card redeem-card checker-card">
+      <div class="kicker">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg>
+        <span class="eyebrow">Checker</span>
+      </div>
+      <h2>Check your keys</h2>
+      <p class="lede">Paste your keys below — one per line — to see which are redeemed and which are still fresh.</p>
+
+      <label for="checkkeys">Your keys (one per line)</label>
+      <textarea id="checkkeys" placeholder="AK-XXXX-XXXX-XXXX-XXXX&#10;AK-YYYY-YYYY-YYYY-YYYY" spellcheck="false" rows="8"></textarea>
+
+      <button class="btn gold" id="checkGo" style="width:100%">Check your keys</button>
+      <button class="btn ghost" id="checkClear" style="width:100%;margin-top:10px">Clear</button>
+
+      <div class="check-msg" id="checkMsg" role="status"></div>
+      <div class="check-results" id="checkResults"></div>
     </div>
   </div>
 </section>
@@ -183,60 +202,12 @@
 })();
 
 /* ---------- redeem flow (contract preserved: ids, endpoints, payloads) ---------- */
-var SESSION_KEY='aimkeys_session';
 var CURRENT_KEY=null;
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]);}); }
 function val(v){ return (v===null||v===undefined||v==='') ? null : v; }
 const go=document.getElementById('go'),keyEl=document.getElementById('key');
 const msg=document.getElementById('msg'),result=document.getElementById('result');
 const acard=document.getElementById('accountCard');
-const secNote=document.getElementById('securityNote');
-
-function saveSession(key, links){
-  try {
-    var s={key:key, links:links, ts:Date.now()};
-    localStorage.setItem(SESSION_KEY, JSON.stringify(s));
-  } catch(e){}
-}
-function loadSession(){
-  try {
-    var raw=localStorage.getItem(SESSION_KEY);
-    if(!raw) return null;
-    var s=JSON.parse(raw);
-    if(s && s.key && s.links){ return s; }
-  } catch(e){}
-  return null;
-}
-function clearSession(){
-  try { localStorage.removeItem(SESSION_KEY); } catch(e){}
-}
-
-function showLinks(links){
-  document.getElementById('pc').href=links.pc;
-  document.getElementById('mobile').href=links.mobile;
-  document.getElementById('tv').href=links.tv;
-}
-
-async function restoreSession(){
-  var s=loadSession();
-  if(!s) return;
-  CURRENT_KEY=s.key;
-  keyEl.value=s.key;
-  showLinks(s.links);
-  result.classList.add('show');
-  secNote.style.display='block';
-  msg.textContent='Welcome back — your links are restored.';
-  msg.className='msg ok';
-  // re-fetch fresh links/account from the server (in case cookie was replaced)
-  try {
-    var res=await fetch('/api/admin/customer_session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:s.key})});
-    if(res.ok){
-      var data=await res.json();
-      if(data.ok){ showLinks(data.links); if(data.account){renderAccount(data.account);} saveSession(s.key, data.links); }
-    }
-  } catch(e){}
-}
-
 go.onclick=async()=>{
   const k=keyEl.value.trim();
   if(!k){return}
@@ -247,9 +218,9 @@ go.onclick=async()=>{
   const data=await res.json();
   if(!data.ok){result.classList.add('show');msg.textContent=data.err||'failed';msg.className='msg err';acard.classList.remove('show');return}
   CURRENT_KEY=k;
-  showLinks(data.links);
-  saveSession(k, data.links);
-  secNote.style.display='block';
+  document.getElementById('pc').href=data.links.pc;
+  document.getElementById('mobile').href=data.links.mobile;
+  document.getElementById('tv').href=data.links.tv;
   msg.textContent='Key redeemed. Links ready.';
   msg.className='msg ok';
   result.classList.add('show');
@@ -260,13 +231,14 @@ document.getElementById('refreshBtn').onclick=async()=>{
   const b=document.getElementById('refreshBtn');
   b.disabled=true;b.textContent='Checking…';
   const res=await fetch('/api/redeem/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:CURRENT_KEY})}).catch(()=>null);
-  b.disabled=false;b.textContent='🔁 Check &amp; Replace Token';
+  b.disabled=false;b.textContent='🔁 Check & Replace Token';
   if(!res){msg.textContent='network error';msg.className='msg err';return}
   const data=await res.json();
   if(data.ok && data.working){ msg.textContent='✅ Link is working — nothing changed.'; msg.className='msg ok'; }
   else if(data.ok && data.links){
-    showLinks(data.links);
-    saveSession(CURRENT_KEY, data.links);
+    document.getElementById('pc').href=data.links.pc;
+    document.getElementById('mobile').href=data.links.mobile;
+    document.getElementById('tv').href=data.links.tv;
     if(data.account)renderAccount(data.account);
     msg.textContent='🔄 Your cookie expired — fresh links generated.'; msg.className='msg ok';
   } else { msg.textContent=data.err||'refresh failed'; msg.className='msg err'; }
@@ -299,8 +271,65 @@ function renderAccount(a){
 }
 keyEl.onkeydown=function(e){if(e.key==='Enter')go.click()};
 
-/* restore a previous session on load */
-restoreSession();
+/* ---------- checker flow ---------- */
+const checkGo=document.getElementById('checkGo'),checkClear=document.getElementById('checkClear');
+const checkkeys=document.getElementById('checkkeys'),checkMsg=document.getElementById('checkMsg'),checkResults=document.getElementById('checkResults');
+
+function checkStatusBadge(status){
+  var m={
+    redeemed:{icon:'✅',label:'Redeemed',cls:'ok'},
+    unredeemed:{icon:'⬜',label:'Not redeemed',cls:'fresh'},
+    revoked:{icon:'🚫',label:'Revoked',cls:'err'},
+    invalid:{icon:'❓',label:'Invalid / Unknown',cls:'warn'}
+  };
+  return m[status]||m.invalid;
+}
+
+checkGo.onclick=async()=>{
+  const text=checkkeys.value;
+  const lines=text.split(/\r?\n/).map(function(s){return s.trim()}).filter(Boolean);
+  if(!lines.length){ checkMsg.textContent='Paste at least one key first.'; checkMsg.className='check-msg err'; return; }
+  checkGo.disabled=true; checkGo.textContent='Checking…';
+  checkMsg.textContent=''; checkMsg.className='check-msg';
+  checkResults.innerHTML='';
+  const res=await fetch('/api/check_keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keys:lines})}).catch(()=>null);
+  checkGo.disabled=false; checkGo.textContent='Check your keys';
+  if(!res){ checkMsg.textContent='network error'; checkMsg.className='check-msg err'; return; }
+  const data=await res.json();
+  if(!data.ok){ checkMsg.textContent=data.err||'failed'; checkMsg.className='check-msg err'; return; }
+  const entries=data.results||[];
+  const redeemed=[];
+  const notRed=[];
+  entries.forEach(function(e){
+    var badge=checkStatusBadge(e.status);
+    var row=document.createElement('div');
+    row.className='check-row '+badge.cls;
+    var keySpan=document.createElement('span');row.appendChild(keySpan);
+    keySpan.className='check-key';keySpan.textContent=e.key;
+    var bad=document.createElement('span');bad.className='check-badge';bad.textContent=badge.icon+' '+badge.label;
+    row.appendChild(bad);
+    if(e.status==='redeemed'){ redeemed.push(row); }
+    else { notRed.push(row); }
+  });
+  if(redeemed.length){
+    var h1=document.createElement('h4');h1.className='check-head';h1.textContent='✅ Redeemed';checkResults.appendChild(h1);
+    redeemed.forEach(function(r){checkResults.appendChild(r)});
+  }
+  if(notRed.length){
+    var h2=document.createElement('h4');h2.className='check-head';h2.textContent='🆕 Not redeemed';checkResults.appendChild(h2);
+    notRed.forEach(function(r){checkResults.appendChild(r)});
+  }
+  checkMsg.textContent='Checked '+entries.length+' key'+(entries.length===1?'':'s')+'.';
+  checkMsg.className='check-msg ok';
+};
+
+checkClear.onclick=function(){
+  checkkeys.value='';
+  checkResults.innerHTML='';
+  checkMsg.textContent='';
+  checkMsg.className='check-msg';
+  checkkeys.focus();
+};
 </script>
 </body>
 </html>
