@@ -237,6 +237,10 @@ def gen_nftoken(cookie, timeout=12):
     return None
 
 
+def cookie_works(cookie):
+    return gen_nftoken(cookie) is not None
+
+
 def build_links(tok):
     q = urllib.parse.quote(tok, safe='')
     return {"pc": f"https://netflix.com/?nftoken={q}", "mobile": f"https://netflix.com/unsupported?nftoken={q}", "tv": f"https://www.netflix.com/tv2?nftoken={q}"}
@@ -297,7 +301,6 @@ _ACCOUNT_EMAIL_KEYS = ("accountEmail", "email", "login", "memberEmail")
 
 
 def _first_scalar(data, *keys):
-    """Walk dict/list and return the first scalar value for any of `keys`."""
     if data is None:
         return None
     if isinstance(data, dict):
@@ -372,14 +375,12 @@ def extract_account(cookie):
 
     acc = {}
 
-    # ---- FIXED plan / quality / streams (every account shows Premium) ----
     acc["plan"] = "Premium"
     acc["video_quality"] = "UHD"
     acc["max_streams"] = "4 Screens"
     acc["profile_slots"] = "5 Slots"
     acc["status"] = "Active"
 
-    # ---- COUNTRY (real, account-level) ----
     cc = None
     for src in (token_json, big_json, profile_json):
         if not src:
@@ -396,7 +397,6 @@ def extract_account(cookie):
         acc["country"] = code
         acc["country_flag"] = flag
 
-    # ---- EMAIL / PROFILE (masked) ----
     email = None
     for src in (profile_json, big_json, token_json):
         for key in _ACCOUNT_EMAIL_KEYS:
@@ -408,7 +408,6 @@ def extract_account(cookie):
             break
     acc["profile"] = _mask_email(email) if email else None
 
-    # ---- VALIDITY / BILLING ----
     nb = None
     for src in (big_json, profile_json, token_json):
         nb = _first_scalar(src, "nextBillingDate", "nextBilling", "renewalDate", "billingEndDate")
@@ -421,7 +420,6 @@ def extract_account(cookie):
             acc["validity"] = fmt["pretty"]
             acc["validity_iso"] = fmt["iso"]
 
-    # ---- MEMBER SINCE ----
     memb = None
     for src in (big_json, profile_json, token_json):
         memb = _first_scalar(src, "memberSince", "joined", "signupDate", "createdAt")
@@ -432,7 +430,6 @@ def extract_account(cookie):
         if fmt:
             acc["member_since"] = fmt["pretty"]
 
-    # ---- DEVICE LOCK ----
     acc["device_lock"] = "1-Device Locked"
 
     return acc
@@ -503,6 +500,23 @@ def _account_for(cookie):
         return {}
 
 
+def _find_working_from_stock(stock, exclude=None):
+    """Scan stock with the Netflix cookie checker, return (token, chosen_cookie) or (None, None).
+    Dead cookies are reported back but NOT mutated — callers decide whether to purge."""
+    idxs = list(range(len(stock)))
+    random.shuffle(idxs)
+    dead = []
+    for i in idxs:
+        c = stock[i]
+        if exclude and c == exclude:
+            continue
+        t = gen_nftoken(c)
+        if t:
+            return t, c
+        dead.append(i)
+    return None, None
+
+
 @app.route("/api/login", methods=["POST"])
 def login():
     d = request.get_json(force=True, silent=True) or {}
@@ -530,6 +544,7 @@ def redeem():
         pins = meta.get("pins", {})
         pinned = pins.get(key)
 
+        # 1) If a cookie is already pinned and still works, reuse it.
         if pinned:
             t = gen_nftoken(pinned)
             if t:
@@ -538,32 +553,13 @@ def redeem():
                 log_stat("redeem_pinned", key)
                 return jsonify({"ok": True, "links": build_links(t), "account": _account_for(pinned), "reused": True})
 
+        # 2) Otherwise ask the Netflix checker to find any working cookie in stock.
+        #    The chosen cookie is pinned to the key but NOT removed from stock.
         stock = get_stock()
-        if not stock:
-            return jsonify({"ok": False, "err": "no stock"}), 503
-
-        idxs = list(range(len(stock)))
-        random.shuffle(idxs)
-        tok = None
-        chosen = None
-        dead = []
-        for i in idxs:
-            t = gen_nftoken(stock[i])
-            if t:
-                tok = t
-                chosen = stock[i]
-                break
-            else:
-                dead.append(i)
-        if dead:
-            for i in sorted(dead, reverse=True):
-                stock.pop(i)
-            if pinned and pinned in stock:
-                stock.remove(pinned)
-            save_stock(stock)
-            log_stat("purge", len(dead))
+        tok, chosen = _find_working_from_stock(stock, exclude=(pinned if pinned else None))
 
         if not tok:
+            # no live cookie anywhere — leave stock untouched, report failure
             return jsonify({"ok": False, "err": "no working cookies"}), 503
 
         pins[key] = chosen
@@ -592,51 +588,51 @@ def redeem_refresh():
 
         pins = meta.get("pins", {})
         pinned = pins.get(key)
+        stock = get_stock()
 
+        # 1) Pinned cookie still works → links are fine.
         if pinned:
             t = gen_nftoken(pinned)
             if t:
                 log_stat("refresh_pinned_ok", key)
                 return jsonify({"ok": True, "working": True, "links": build_links(t), "account": _account_for(pinned)})
 
-        if pinned:
-            stock = get_stock()
-            if pinned in stock:
-                stock.remove(pinned)
-            save_stock(stock)
-            pins.pop(key, None)
-            meta["pins"] = pins
-            save_meta(meta)
-
-        stock = get_stock()
-        if not stock:
-            return jsonify({"ok": False, "err": "no working cookies left"}), 503
-
-        idxs = list(range(len(stock)))
-        random.shuffle(idxs)
-        tok = None
-        chosen = None
-        dead = []
-        for i in idxs:
-            t = gen_nftoken(stock[i])
-            if t:
-                tok = t
-                chosen = stock[i]
-                break
-            else:
-                dead.append(i)
-        for i in sorted(dead, reverse=True):
-            stock.pop(i)
-        save_stock(stock)
+        # 2) Pinned cookie expired → run the checker to find a fresh working one.
+        tok, chosen = _find_working_from_stock(stock, exclude=(pinned if pinned else None))
 
         if not tok:
-            return jsonify({"ok": False, "err": "no working cookies"}), 503
+            return jsonify({"ok": False, "err": "no working cookies left"}), 503
 
         pins[key] = chosen
         meta["pins"] = pins
         save_meta(meta)
         log_stat("refresh_replaced", key)
         return jsonify({"ok": True, "working": False, "links": build_links(tok), "account": _account_for(chosen)})
+
+
+@app.route("/api/admin/customer_session", methods=["POST"])
+def customer_session():
+    """Save a customer's redeemed key + links so their session can be restored later."""
+    d = request.get_json(force=True, silent=True) or {}
+    key = (d.get("key") or "").strip()
+    if not key:
+        return jsonify({"ok": False, "err": "no key"}), 400
+    with _lock:
+        meta = get_meta()
+        keys = meta.get("keys", [])
+        entry = next((k for k in keys if isinstance(k, dict) and k.get("key") == key), None)
+        if not entry:
+            return jsonify({"ok": False, "err": "invalid key"}), 404
+        if key in meta.get("revoked", []):
+            return jsonify({"ok": False, "err": "key revoked"}), 403
+        pins = meta.get("pins", {})
+        pinned = pins.get(key)
+        if not pinned:
+            return jsonify({"ok": False, "err": "no cookie assigned yet"}), 404
+        t = gen_nftoken(pinned)
+        if not t:
+            return jsonify({"ok": False, "err": "cookie no longer working"}), 503
+        return jsonify({"ok": True, "links": build_links(t), "account": _account_for(pinned)})
 
 
 @app.route("/api/admin/stock", methods=["GET"])
@@ -647,6 +643,18 @@ def admin_stock():
     for i, c in enumerate(get_stock()):
         out.append({"id": i, "value": c, "masked": _mask(c)})
     return jsonify({"ok": True, "stock": out})
+
+
+@app.route("/api/admin/clear_stock", methods=["POST"])
+def clear_stock():
+    if not admin_session():
+        return jsonify({"ok": False, "err": "unauthorized"}), 401
+    with _lock:
+        ok = save_stock([])
+    log_stat("clear_stock", "all")
+    if not ok:
+        return jsonify({"ok": False, "err": "storage write failed", "hint": _storage_hint()}), 500
+    return jsonify({"ok": True, "cleared": True})
 
 
 @app.route("/api/admin/check_cookie", methods=["POST"])
@@ -684,19 +692,10 @@ def replace_cookie():
                 if cookie in stock:
                     stock.remove(cookie)
         save_stock(stock)
-        tok = None
-        for c in list(stock):
-            t = gen_nftoken(c)
-            if t:
-                tok = t
-                break
-            else:
-                if c in stock:
-                    stock.remove(c)
-        save_stock(stock)
+        tok, chosen = _find_working_from_stock(stock)
     if not tok:
         return jsonify({"ok": False, "err": "no working cookies left"}), 503
-    return jsonify({"ok": True, "links": build_links(tok)})
+    return jsonify({"ok": True, "links": build_links(tok), "cookie": chosen})
 
 
 @app.route("/api/admin/upload", methods=["POST"])
@@ -781,52 +780,6 @@ def revoke():
     return jsonify({"ok": True})
 
 
-@app.route("/api/admin/bulk_check", methods=["POST"])
-def bulk_check():
-    if not admin_session():
-        return jsonify({"ok": False, "err": "unauthorized"}), 401
-    d = request.get_json(force=True, silent=True) or {}
-    raw = d.get("keys") or d.get("text") or ""
-    if isinstance(raw, list):
-        keys = [str(k).strip() for k in raw if str(k).strip()]
-    else:
-        keys = [k.strip() for k in re.split(r"[\s,;]+", str(raw)) if k.strip()]
-    keys = list(dict.fromkeys(keys))[:1000]
-    if not keys:
-        return jsonify({"ok": False, "err": "no keys provided"}), 400
-
-    meta = get_meta()
-    all_keys = {k.get("key"): k for k in meta.get("keys", []) if isinstance(k, dict)}
-    revoked = set(meta.get("revoked", []))
-    pins = meta.get("pins", {})
-
-    results = []
-    counts = {"redeemed": 0, "unredeemed": 0, "revoked": 0, "not_working": 0, "invalid": 0}
-    for key in keys:
-        if key not in all_keys:
-            results.append({"key": key, "status": "invalid"})
-            counts["invalid"] += 1
-            continue
-        if key in revoked:
-            results.append({"key": key, "status": "revoked"})
-            counts["revoked"] += 1
-            continue
-        pinned = pins.get(key)
-        if pinned:
-            t = gen_nftoken(pinned)
-            if t:
-                results.append({"key": key, "status": "redeemed"})
-                counts["redeemed"] += 1
-            else:
-                results.append({"key": key, "status": "not_working"})
-                counts["not_working"] += 1
-        else:
-            results.append({"key": key, "status": "unredeemed"})
-            counts["unredeemed"] += 1
-
-    return jsonify({"ok": True, "counts": counts, "results": results, "total": len(keys)})
-
-
 @app.route("/api/admin/stats", methods=["GET"])
 def stats():
     if not admin_session():
@@ -834,6 +787,58 @@ def stats():
     meta = get_meta()
     b = _backend()
     return jsonify({"ok": True, "stock": len(get_stock()), "keys_total": len(meta.get("keys", [])), "keys_revoked": len(meta.get("revoked", [])), "keys_pinned": len(meta.get("pins", {})), "redeems": meta.get("redeems", 0), "site": SITE_NAME, "storage": b, "persistent": b in ("kv", "github")})
+
+
+@app.route("/api/admin/bulk_check", methods=["POST"])
+def bulk_check():
+    if not admin_session():
+        return jsonify({"ok": False, "err": "unauthorized"}), 401
+    d = request.get_json(force=True, silent=True) or {}
+    raw = (d.get("keys") or d.get("text") or "")
+    tokens = re.split(r"[\s,]+|\n", raw)
+    keys = []
+    seen = set()
+    for t in tokens:
+        t = t.strip()
+        if not t:
+            continue
+        if t in seen:
+            continue
+        seen.add(t)
+        keys.append(t)
+    keys = keys[:1000]
+    if not keys:
+        return jsonify({"ok": False, "err": "no keys provided"}), 400
+
+    with _lock:
+        meta = get_meta()
+        existing = {}
+        for k in meta.get("keys", []):
+            if isinstance(k, dict) and k.get("key"):
+                existing[k.get("key")] = True
+        revoked = set(meta.get("revoked", []))
+        pins = meta.get("pins", {})
+        results = []
+        for key in keys:
+            if key not in existing:
+                results.append({"key": key, "status": "invalid"})
+                continue
+            if key in revoked:
+                results.append({"key": key, "status": "revoked"})
+                continue
+            pinned = pins.get(key)
+            if not pinned:
+                results.append({"key": key, "status": "unredeemed"})
+                continue
+            if gen_nftoken(pinned):
+                results.append({"key": key, "status": "redeemed"})
+            else:
+                results.append({"key": key, "status": "not_working"})
+
+    counts = {"redeemed": 0, "unredeemed": 0, "revoked": 0, "not_working": 0, "invalid": 0}
+    for r in results:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    return jsonify({"ok": True, "counts": counts, "results": results})
 
 
 @app.route("/api/admin/check", methods=["GET"])
