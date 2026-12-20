@@ -24,6 +24,7 @@ input,textarea{width:100%;padding:12px;background:#0a0e16;border:1px solid var(-
 textarea{min-height:150px;font-family:monospace;resize:vertical}
 button{padding:13px;border:none;border-radius:8px;background:linear-gradient(135deg,var(--accent),#c81e42);color:#fff;font-weight:700;cursor:pointer;margin-top:14px;width:100%}
 button.alt{background:#1a2440;border:1px solid var(--border)}
+button.danger{background:#2a1218;border:1px solid #5c2333;color:#ff5c5c}
 button.small{width:auto;padding:6px 12px;margin:0 0 0 6px;font-size:.75rem;background:#3a1620;border:1px solid #5c2333}
 button.small.check{background:#122a1c;border-color:#1d4230}
 button.small.replace{background:#25191d;border-color:#4a2a34}
@@ -38,8 +39,7 @@ button.small.replace{background:#25191d;border-color:#4a2a34}
 .tag.dead{background:#2a1218;color:#ff5c5c}
 .tag.ok{background:#122a1c;color:var(--ok)}
 .tag.bad{background:#2a1218;color:#ff5c5c}
-.tag.warn{background:#2a2412;color:#f5c518}
-.tag.mut{background:#1a2440;color:var(--mut)}
+.tag.warn{background:#3a2c10;color:var(--gold)}
 .stocklist{margin-top:12px}
 .stockrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:#0a0e16;margin-bottom:8px;font-family:monospace;font-size:.8rem}
 .stockrow .cookie{word-break:break-all;flex:1;min-width:0;color:var(--mut)}
@@ -48,16 +48,8 @@ button.small.replace{background:#25191d;border-color:#4a2a34}
 .msgline{font-size:.8rem;margin-top:8px;color:var(--mut)}
 .msgline.err{color:#ff5c5c}
 .msgline.ok{color:var(--ok)}
-.bulkcounts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
-.bulkcounts div{background:#0a0e16;border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center}
-.bulkcounts b{display:block;font-size:1.2rem}
-.bulkcounts span{font-size:.68rem;color:var(--mut)}
-.bulkcounts .c-redeemed b{color:var(--ok)}
-.bulkcounts .c-unredeemed b{color:var(--gold)}
-.bulkcounts .c-revoked b{color:#ff5c5c}
-.bulkcounts .c-not_working b{color:#ff5c5c}
-.bulkrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:#0a0e16;margin-bottom:6px;font-family:monospace;font-size:.8rem}
-.bulkrow .k{word-break:break-all;flex:1;min-width:0}
+.stock-actions{display:flex;gap:8px;margin-top:12px}
+.stock-actions button{margin-top:0;flex:1}
 </style>
 </head>
 <body>
@@ -78,7 +70,10 @@ button.small.replace{background:#25191d;border-color:#4a2a34}
     <label>Paste cookies (.txt / netscape / json)</label>
     <textarea id="stock" placeholder="Paste Netflix cookies here..."></textarea>
     <button id="upload">Add to stock</button>
-    <button class="alt" id="purge">Purge dead cookies</button>
+    <div class="stock-actions">
+      <button class="alt" id="purge">Purge dead cookies</button>
+      <button class="danger" id="clearStock">Remove all cookies</button>
+    </div>
     <h2 style="margin-top:24px">Live stock</h2>
     <div class="hint">Check a cookie to test it, or replace a dead one to give the customer fresh links (dead cookie is auto-removed).</div>
     <div class="stocklist" id="stockList"></div>
@@ -89,13 +84,6 @@ button.small.replace{background:#25191d;border-color:#4a2a34}
     <button id="mint">Mint keys</button>
     <button class="alt" id="listkeys">Refresh key list</button>
     <div class="keys" id="keysBox">—</div>
-    <h2 style="margin-top:24px">Bulk key checker</h2>
-    <div class="hint">Paste up to 1000 keys (one per line, or separated by spaces/commas). It will tell you which are redeemed, unredeemed, revoked, or not working.</div>
-    <textarea id="bulkKeys" placeholder="AK-XXXX-XXXX-XXXX-XXXX&#10;AK-YYYY-YYYY-YYYY-YYYY&#10;..."></textarea>
-    <button id="bulkCheck">Check keys</button>
-    <div class="bulkcounts" id="bulkCounts" style="display:none"></div>
-    <div class="msgline" id="bulkMsg"></div>
-    <div id="bulkResults" style="margin-top:12px"></div>
   </div>
 </div>
 <script>
@@ -219,6 +207,12 @@ document.getElementById('purge').onclick = async () => {
   if (r.ok) { alert('Purged '+r.purged+' dead. '+r.remaining+' left'); refresh(); loadStock(); }
   else alert(r.err || 'failed');
 };
+document.getElementById('clearStock').onclick = async () => {
+  if (!confirm('Remove ALL cookies from stock? This cannot be undone.')) return;
+  const r = await j('/api/admin/clear_stock', {});
+  if (r.ok) { alert('All cookies removed from stock.'); refresh(); loadStock(); }
+  else alert(r.err || 'failed');
+};
 document.getElementById('mint').onclick = async () => {
   const n = parseInt(document.getElementById('n').value) || 1;
   const r = await j('/api/admin/mint', {n: n, prefix: document.getElementById('prefix').value});
@@ -226,55 +220,6 @@ document.getElementById('mint').onclick = async () => {
   else alert((r.err||'failed')+(r.hint?('\n'+r.hint):''));
 };
 document.getElementById('listkeys').onclick = loadKeys;
-const STATUS_LABEL = {
-  redeemed: {text:'Redeemed', cls:'tag ok'},
-  unredeemed: {text:'Unredeemed', cls:'tag'},
-  revoked: {text:'Revoked', cls:'tag dead'},
-  not_working: {text:'Not working', cls:'tag bad'},
-  invalid: {text:'Invalid', cls:'tag mut'}
-};
-document.getElementById('bulkCheck').onclick = async () => {
-  const btn = document.getElementById('bulkCheck');
-  const msg = document.getElementById('bulkMsg');
-  const counts = document.getElementById('bulkCounts');
-  const results = document.getElementById('bulkResults');
-  const text = document.getElementById('bulkKeys').value;
-  if (!text.trim()) { msg.textContent = 'Paste some keys first.'; msg.className = 'msgline err'; return; }
-  btn.disabled = true; btn.textContent = 'Checking…';
-  msg.textContent = ''; msg.className = 'msgline';
-  counts.style.display = 'none';
-  results.innerHTML = '';
-  const r = await j('/api/admin/bulk_check', {keys: text});
-  btn.disabled = false; btn.textContent = 'Check keys';
-  if (!r.ok) { msg.textContent = r.err || 'check failed'; msg.className = 'msgline err'; return; }
-  const c = r.counts;
-  counts.style.display = 'grid';
-  counts.innerHTML =
-    '<div class="c-redeemed"><b>'+c.redeemed+'</b><span>Redeemed</span></div>'+
-    '<div class="c-unredeemed"><b>'+c.unredeemed+'</b><span>Unredeemed</span></div>'+
-    '<div class="c-revoked"><b>'+c.revoked+'</b><span>Revoked</span></div>'+
-    '<div class="c-not_working"><b>'+c.not_working+'</b><span>Not working</span></div>';
-  if (c.invalid) {
-    counts.innerHTML += '<div class="c-invalid"><b>'+c.invalid+'</b><span>Invalid</span></div>';
-  }
-  results.innerHTML = '';
-  r.results.forEach(res => {
-    const row = document.createElement('div');
-    row.className = 'bulkrow';
-    const k = document.createElement('span');
-    k.className = 'k';
-    k.textContent = res.key;
-    row.appendChild(k);
-    const s = STATUS_LABEL[res.status] || STATUS_LABEL.invalid;
-    const tag = document.createElement('span');
-    tag.className = s.cls;
-    tag.textContent = s.text;
-    row.appendChild(tag);
-    results.appendChild(row);
-  });
-  msg.textContent = 'Checked '+r.total+' keys.';
-  msg.className = 'msgline ok';
-};
 (async () => {
   const c = await j('/api/admin/check');
   if (c.ok) showPanel();

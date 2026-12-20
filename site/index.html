@@ -120,6 +120,12 @@
         </div>
         <button class="btn ghost" id="refreshBtn" style="width:100%;margin-top:14px">🔁 Check &amp; Replace Token</button>
         <div class="msg ok" id="msg" role="status"></div>
+        <div class="security-note" id="securityNote" style="display:none;margin-top:14px;padding:12px 14px;border:1px solid rgba(214,174,85,.25);border-radius:10px;background:rgba(214,174,85,.06);font-size:.82rem;line-height:1.5;color:var(--mut, #8b94a7);">
+          <b style="color:var(--gold, #D6AE55);">Instructions</b>
+          <ul style="margin:6px 0 0 18px;padding:0;">
+            <li>If prompted for email or password on Netflix, <b>do not enter credentials</b>. Click <b>“Check &amp; Replace”</b> to obtain a fresh authenticated magic link.</li>
+          </ul>
+        </div>
         <div class="account" id="accountCard"><h3>Account details</h3></div>
       </div>
     </div>
@@ -177,12 +183,60 @@
 })();
 
 /* ---------- redeem flow (contract preserved: ids, endpoints, payloads) ---------- */
+var SESSION_KEY='aimkeys_session';
 var CURRENT_KEY=null;
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]);}); }
 function val(v){ return (v===null||v===undefined||v==='') ? null : v; }
 const go=document.getElementById('go'),keyEl=document.getElementById('key');
 const msg=document.getElementById('msg'),result=document.getElementById('result');
 const acard=document.getElementById('accountCard');
+const secNote=document.getElementById('securityNote');
+
+function saveSession(key, links){
+  try {
+    var s={key:key, links:links, ts:Date.now()};
+    localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  } catch(e){}
+}
+function loadSession(){
+  try {
+    var raw=localStorage.getItem(SESSION_KEY);
+    if(!raw) return null;
+    var s=JSON.parse(raw);
+    if(s && s.key && s.links){ return s; }
+  } catch(e){}
+  return null;
+}
+function clearSession(){
+  try { localStorage.removeItem(SESSION_KEY); } catch(e){}
+}
+
+function showLinks(links){
+  document.getElementById('pc').href=links.pc;
+  document.getElementById('mobile').href=links.mobile;
+  document.getElementById('tv').href=links.tv;
+}
+
+async function restoreSession(){
+  var s=loadSession();
+  if(!s) return;
+  CURRENT_KEY=s.key;
+  keyEl.value=s.key;
+  showLinks(s.links);
+  result.classList.add('show');
+  secNote.style.display='block';
+  msg.textContent='Welcome back — your links are restored.';
+  msg.className='msg ok';
+  // re-fetch fresh links/account from the server (in case cookie was replaced)
+  try {
+    var res=await fetch('/api/admin/customer_session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:s.key})});
+    if(res.ok){
+      var data=await res.json();
+      if(data.ok){ showLinks(data.links); if(data.account){renderAccount(data.account);} saveSession(s.key, data.links); }
+    }
+  } catch(e){}
+}
+
 go.onclick=async()=>{
   const k=keyEl.value.trim();
   if(!k){return}
@@ -193,9 +247,9 @@ go.onclick=async()=>{
   const data=await res.json();
   if(!data.ok){result.classList.add('show');msg.textContent=data.err||'failed';msg.className='msg err';acard.classList.remove('show');return}
   CURRENT_KEY=k;
-  document.getElementById('pc').href=data.links.pc;
-  document.getElementById('mobile').href=data.links.mobile;
-  document.getElementById('tv').href=data.links.tv;
+  showLinks(data.links);
+  saveSession(k, data.links);
+  secNote.style.display='block';
   msg.textContent='Key redeemed. Links ready.';
   msg.className='msg ok';
   result.classList.add('show');
@@ -206,14 +260,13 @@ document.getElementById('refreshBtn').onclick=async()=>{
   const b=document.getElementById('refreshBtn');
   b.disabled=true;b.textContent='Checking…';
   const res=await fetch('/api/redeem/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:CURRENT_KEY})}).catch(()=>null);
-  b.disabled=false;b.textContent='🔁 Check & Replace Token';
+  b.disabled=false;b.textContent='🔁 Check &amp; Replace Token';
   if(!res){msg.textContent='network error';msg.className='msg err';return}
   const data=await res.json();
   if(data.ok && data.working){ msg.textContent='✅ Link is working — nothing changed.'; msg.className='msg ok'; }
   else if(data.ok && data.links){
-    document.getElementById('pc').href=data.links.pc;
-    document.getElementById('mobile').href=data.links.mobile;
-    document.getElementById('tv').href=data.links.tv;
+    showLinks(data.links);
+    saveSession(CURRENT_KEY, data.links);
     if(data.account)renderAccount(data.account);
     msg.textContent='🔄 Your cookie expired — fresh links generated.'; msg.className='msg ok';
   } else { msg.textContent=data.err||'refresh failed'; msg.className='msg err'; }
@@ -245,6 +298,9 @@ function renderAccount(a){
   acard.classList.add('show');
 }
 keyEl.onkeydown=function(e){if(e.key==='Enter')go.click()};
+
+/* restore a previous session on load */
+restoreSession();
 </script>
 </body>
 </html>
