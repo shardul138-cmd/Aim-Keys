@@ -23,33 +23,8 @@ img{max-width:100%;display:block}
 a{color:var(--gold)}
 ::selection{background:rgba(214,174,85,.35);color:#fff}
 :focus-visible{outline:2px solid var(--sun);outline-offset:2px;border-radius:4px}
-
-/* ── Deep forest backdrop + animated light ── */
 .forest-backdrop{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
-.forest-backdrop::after{content:"";position:absolute;inset:0;background-image:
-  radial-gradient(140% 90% at 50% 0%,rgba(38,116,71,.22) 0%,rgba(3,11,7,0) 55%),
-  radial-gradient(80% 80% at 18% 92%,rgba(20,92,56,.16),rgba(3,11,7,0) 70%),
-  radial-gradient(70% 70% at 86% 82%,rgba(214,174,85,.06),rgba(3,11,7,0) 60%);
-  mix-blend-mode:screen}
 #bg{position:fixed;inset:0;z-index:1;pointer-events:none}
-
-/* golden light shafts falling through the canopy */
-.light-shaft{position:fixed;top:-6%;bottom:-6%;z-index:1;pointer-events:none;width:120px;
-  background:linear-gradient(180deg,rgba(245,216,138,.20) 0%,rgba(245,216,138,.06) 55%,rgba(245,216,138,0) 100%);
-  mix-blend-mode:screen;filter:blur(6px);transform-origin:top center;
-  animation:shaft-sway linear infinite}
-@keyframes shaft-sway{
-  0%,100%{transform:rotate(-8deg) translateX(0);opacity:.5}
-  50%{transform:rotate(6deg) translateX(18px);opacity:.85}}
-
-/* drifting autumnal-gold leaf motes */
-.grove-leaf{position:fixed;z-index:1;pointer-events:none;color:rgba(214,174,85,.5);
-  animation:leaf-fall linear infinite}
-@keyframes leaf-fall{
-  0%{transform:translateY(-8vh) translateX(0) rotate(0deg);opacity:0}
-  8%{opacity:.6}
-  100%{transform:translateY(108vh) translateX(9vw) rotate(340deg);opacity:0}}
-
 .wrap,.page{position:relative;z-index:2}
 h1,h2,h3{font-family:var(--font-display);color:var(--cream);letter-spacing:.01em;line-height:1.15;text-wrap:balance}
 .eyebrow{font-size:.72rem;font-weight:700;letter-spacing:.34em;text-transform:uppercase;color:var(--gold)}
@@ -174,33 +149,41 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Menlo,monospac
 .account .row:last-child{border-bottom:none}
 .account .row em{font-style:normal;color:var(--mut);flex:none}
 .account .row b{color:var(--txt);text-align:right;word-break:break-word;font-weight:500}
-
-/* Checker styles */
-.checker-card textarea{height:190px;min-height:190px;max-height:190px;resize:none;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--gold) rgba(3,11,7,.4)}
-.checker-card textarea::-webkit-scrollbar{width:8px}
-.checker-card textarea::-webkit-scrollbar-thumb{background:linear-gradient(var(--gold),var(--sun));border-radius:999px}
-.checker-card textarea::-webkit-scrollbar-track{background:rgba(3,11,7,.4)}
-.checker-card .check-msg{font-size:.9rem;margin-top:12px;text-align:center;min-height:1.2em}
-.checker-card .check-msg.err{color:var(--err)}
-.checker-card .check-msg.ok{color:var(--ok)}
-.checker-card .check-results{margin-top:16px;display:flex;flex-direction:column;gap:8px}
-.checker-card .check-head{font-family:var(--font-body);font-size:.82rem;font-weight:700;letter-spacing:.08em;color:var(--mut);text-transform:uppercase;margin-top:10px}
-.checker-card .check-head:first-child{margin-top:0}
-.checker-card .check-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--field);border:1px solid var(--border-soft);border-radius:var(--r-md);padding:10px 12px;font-size:.85rem}
-.checker-card .check-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.8rem;word-break:break-all}
-.checker-card .check-badge{flex:none;font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:999px}
-.checker-card .check-row.ok{border-color:rgba(123,216,165,.3)}
-.checker-card .check-row.ok .check-badge{background:rgba(20,92,56,.5);color:var(--ok);border:1px solid rgba(123,216,165,.3)}
-.checker-card .check-row.fresh{border-color:var(--border-soft)}
-.checker-card .check-row.fresh .check-badge{background:rgba(6,26,18,.6);color:var(--sun);border:1px solid var(--border)}
-.checker-card .check-row.err{border-color:rgba(255,139,126,.3)}
-.checker-card .check-row.err .check-badge{background:var(--err-bg);color:var(--err);border:1px solid rgba(255,139,126,.3)}
-.checker-card .check-row.warn{border-color:rgba(214,174,85,.3)}
-.checker-card .check-row.warn .check-badge{background:rgba(214,174,85,.12);color:var(--gold);border:1px solid rgba(214,174,85,.3)}
-
 footer{position:relative;z-index:2;text-align:center;padding:40px 20px 56px;color:var(--mut);font-size:.8rem}
 footer .admin a{color:var(--gold);text-decoration:none;border-bottom:1px solid transparent;transition:border-color var(--t-fast)}
 footer .admin a:hover{border-color:var(--gold)}
+
+/* ────────────── Checker category ────────────── */
+.checker-card .kicker svg{color:var(--gold)}
+#checkkeys{width:100%;min-height:190px;max-height:190px;resize:none;overflow-y:auto;
+  background:var(--field);border:1px solid var(--border-soft);border-radius:var(--r-md);
+  color:var(--txt);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;
+  line-height:1.7;padding:14px 16px;outline:none;transition:border-color var(--t-fast),box-shadow var(--t-fast)}
+#checkkeys:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(214,174,85,.15)}
+#checkkeys::-webkit-scrollbar{width:9px}
+#checkkeys::-webkit-scrollbar-track{background:rgba(3,11,7,.4);border-radius:8px}
+#checkkeys::-webkit-scrollbar-thumb{background:rgba(214,174,85,.35);border-radius:8px;border:2px solid rgba(3,11,7,.4)}
+#checkkeys::-webkit-scrollbar-thumb:hover{background:rgba(214,174,85,.55)}
+.check-msg{font-size:.9rem;margin-top:10px;text-align:center;min-height:1.2em}
+.check-msg.err{color:var(--err)}
+.check-msg.ok{color:var(--ok)}
+.check-results{margin-top:20px;display:flex;flex-direction:column;gap:8px}
+.check-results:empty{display:none}
+.check-head{font-family:var(--font-body);font-weight:700;font-size:.9rem;letter-spacing:.08em;color:var(--sun);margin-top:10px}
+.check-head:first-child{margin-top:0}
+.check-row{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--field);border:1px solid var(--border-soft);border-radius:var(--r-md);
+  padding:10px 12px;font-size:.85rem;animation:rise .4s var(--ease) both}
+.check-row .check-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--txt);word-break:break-all}
+.check-row .check-badge{flex:none;font-size:.72rem;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+.check-row.ok{border-color:rgba(123,216,165,.35)}
+.check-row.ok .check-badge{color:var(--ok)}
+.check-row.fresh{border-color:var(--border-soft)}
+.check-row.fresh .check-badge{color:var(--cream)}
+.check-row.err{border-color:rgba(255,139,126,.35);background:var(--err-bg)}
+.check-row.err .check-badge{color:var(--err)}
+.check-row.warn{border-color:rgba(214,174,85,.35)}
+.check-row.warn .check-badge{color:var(--gold)}
 
 .admin-page{padding:32px 16px 60px;display:flex;flex-direction:column;align-items:center}
 .admin-wrap{width:100%;max-width:760px}
@@ -225,5 +208,5 @@ footer .admin a:hover{border-color:var(--gold)}
 .btn.alt:hover{border-color:var(--gold)}
 .sep{margin-top:26px;padding-top:22px;border-top:1px solid rgba(38,116,71,.25)}
 
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}[data-reveal]{opacity:1;transform:none}.hero h1 .ch{opacity:1;transform:none}.hero .eyebrow,.hero .lede,.hero .hero-cta,.hero .scroll-cue{opacity:1!important;transform:none!important;animation:none!important}.btn::after{display:none}.light-shaft,.grove-leaf{display:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}[data-reveal]{opacity:1;transform:none}.hero h1 .ch{opacity:1;transform:none}.hero .eyebrow,.hero .lede,.hero .hero-cta,.hero .scroll-cue{opacity:1!important;transform:none!important;animation:none!important}.btn::after{display:none}}
 @media(max-width:600px){.nav{top:10px;left:10px;right:10px;transform:none;justify-content:space-between;overflow-x:auto;scrollbar-width:none}.nav.nav-hidden{display:none}.nav::-webkit-scrollbar{display:none}.section{padding:72px 16px}.redeem-card{padding:26px 20px}.hero{padding:96px 16px 72px}}
