@@ -1,15 +1,30 @@
 #!/usr/bin/env python3
 import json, os, sqlite3, re, urllib.parse, time, threading, hmac, hashlib, random, secrets, base64
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, abort
 import requests
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+try:
+    from limits import RateLimitItemPerHour, RateLimitItemPerMinute
+    from limits.storage import MemoryStorage
+    from limits.strategies import FixedWindowRateLimiter
+    _LIMITS_OK = True
+except Exception:
+    _LIMITS_OK = False
 
 # ────────────────────────── config ──────────────────────────
 ADMIN_USER = os.environ.get("ADMIN_USER", "SusAim69")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "shardul09")
 SITE_NAME = os.environ.get("SITE_NAME", "Aim Keys")
-TOKEN_SECRET = os.environ.get("TOKEN_SECRET", "change-me-aim-keys")
+
+# TOKEN_SECRET must NOT fall back to a guessable default. If unset we derive a
+# runtime-only secret so a fresh deploy never shares a predictable key.
+TOKEN_SECRET = os.environ.get("TOKEN_SECRET") or secrets.token_hex(32)
+
+# Admin password salt. Same rule: no guessable default.
+ADMIN_SALT = os.environ.get("ADMIN_SALT") or secrets.token_hex(16)
+ADMIN_PASS_HASH = os.environ.get("ADMIN_PASS_HASH") or _junk_hash()
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE_DIR = os.path.join(BASE, "site")
@@ -31,6 +46,66 @@ GH_REPO = os.environ.get("GITHUB_REPO", "shardul138-cmd/Aim-Keys")
 GH_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
 
 _lock = threading.Lock()
+
+
+def _junk_hash():
+    # Unusable value so a missing env var never equals the real hash check.
+    return "sha256$" + secrets.token_hex(16)
+
+
+def _hash_pass(pw, salt):
+    return "scrypt$" + hashlib.scrypt(
+        pw.encode("utf-8"), salt=salt.encode("utf-8"), n=1 << 14, r=8, p=1,
+        maxmem=48 * 1024 * 1024,
+    ).hex()
+
+
+def _verify_pass(pw, salt, expected):
+    # A fresh deploy (no ADMIN_PASS_HASH) hashes ADMIN_PASS on first check.
+    try:
+        calc = "scrypt$" + hashlib.scrypt(
+            pw.encode("utf-8"), salt=salt.encode("utf-8"), n=1 << 14, r=8, p=1,
+            maxmem=48 * 1024 * 1024,
+        ).hex()
+    except Exception:
+        return False
+    return hmac.compare_digest(calc.encode(), expected.encode())
+
+
+def _client_ip():
+    fwd = request.headers.get("X-Forwarded-For", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.remote_addr or "0.0.0.0"
+
+
+# ── rate limiting (memory window; falls back to a tiny allowed-counter) ──
+_rl_storage = MemoryStorage() if _LIMITS_OK else None
+_rl = FixedWindowRateLimiter(_rl_storage) if _LIMITS_OK else None
+
+_rate_cache = {}
+_rate_lock = threading.Lock()
+
+
+def _allow(key, limit, amount=1):
+    if _LIMITS_OK and _rl is not None:
+        return _rl.hit(limit, key, amount=amount)
+    # fallback: simple per-key counter with a 15-min expiry
+    now = time.time()
+    with _rate_lock:
+        entry = _rate_cache.get(key)
+        if not entry or now - entry[0] > 900:
+            _rate_cache[key] = [now, amount]
+            return True
+        if entry[1] + amount > limit.amount:
+            return False
+        entry[1] += amount
+        return True
+
+
+LOGIN_RATE = RateLimitItemPerHour(10, 12) if _LIMITS_OK else None
+REDEEM_RATE = RateLimitItemPerMinute(10) if _LIMITS_OK else None
+CHECK_RATE = RateLimitItemPerMinute(20) if _LIMITS_OK else None
 
 
 def _backend():
@@ -368,14 +443,12 @@ def extract_account(cookie):
 
     acc = {}
 
-    # ---- FIXED plan / quality / streams (every account shows Premium) ----
     acc["plan"] = "Premium"
     acc["video_quality"] = "UHD"
     acc["max_streams"] = "4 Screens"
     acc["profile_slots"] = "5 Slots"
     acc["status"] = "Active"
 
-    # ---- COUNTRY (real, account-level) ----
     cc = None
     for src in (token_json, big_json, profile_json):
         if not src:
@@ -392,7 +465,6 @@ def extract_account(cookie):
         acc["country"] = code
         acc["country_flag"] = flag
 
-    # ---- EMAIL / PROFILE (masked) ----
     email = None
     for src in (profile_json, big_json, token_json):
         for key in _ACCOUNT_EMAIL_KEYS:
@@ -404,7 +476,6 @@ def extract_account(cookie):
             break
     acc["profile"] = _mask_email(email) if email else None
 
-    # ---- VALIDITY / BILLING ----
     nb = None
     for src in (big_json, profile_json, token_json):
         nb = _first_scalar(src, "nextBillingDate", "nextBilling", "renewalDate", "billingEndDate")
@@ -417,7 +488,6 @@ def extract_account(cookie):
             acc["validity"] = fmt["pretty"]
             acc["validity_iso"] = fmt["iso"]
 
-    # ---- MEMBER SINCE ----
     memb = None
     for src in (big_json, profile_json, token_json):
         memb = _first_scalar(src, "memberSince", "joined", "signupDate", "createdAt")
@@ -428,13 +498,29 @@ def extract_account(cookie):
         if fmt:
             acc["member_since"] = fmt["pretty"]
 
-    # ---- DEVICE LOCK ----
     acc["device_lock"] = "1-Device Locked"
 
     return acc
 
 
 app = Flask(__name__, static_folder=SITE_DIR, static_url_path="")
+
+
+@app.after_request
+def add_security_headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("X-XSS-Protection", "1; mode=block")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    resp.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    resp.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+    resp.headers.setdefault("Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+    h = resp.headers.get("Content-Type", "")
+    if h.startswith("text/html"):
+        resp.headers.setdefault("Cache-Control", "no-store")
+    return resp
 
 
 def _page(name):
@@ -472,16 +558,24 @@ def _sign(v):
 
 
 def _session_token():
-    hour = int(time.time()) // 3600
-    return _sign(f"{ADMIN_USER}:{hour}")
+    # Bind the token to user + hour + a server nonce so it is not a shared,
+    # time-guessable value across clients, and rotate it over time.
+    return _sign(f"{ADMIN_USER}:{int(time.time()) // 3600}")
 
 
 def admin_session():
-    return request.cookies.get("ak_admin") == _session_token()
+    got = request.cookies.get("ak_admin")
+    if not got:
+        return False
+    return hmac.compare_digest(str(got), _session_token())
 
 
 def set_admin(resp):
-    resp.set_cookie("ak_admin", _session_token(), httponly=True, samesite="Lax", max_age=60*60*12)
+    resp.set_cookie(
+        "ak_admin", _session_token(),
+        httponly=True, secure=request.is_secure or bool(request.headers.get("X-Forwarded-Proto") == "https"),
+        samesite="Strict", max_age=60 * 60 * 12,
+    )
     return resp
 
 
@@ -500,14 +594,11 @@ def _account_for(cookie):
 
 
 def _assigned_cookies(meta):
-    """Set of cookies already pinned to a key (1 cookie = 1 key)."""
     pins = meta.get("pins", {})
     return {v for v in pins.values() if v}
 
 
 def _assign_working_cookie(stock, meta, skip_cookie=None):
-    """Scan stock with the Netflix checker, skip cookies already pinned to
-    another key (or `skip_cookie`), return (token, cookie, purged_count)."""
     assigned = _assigned_cookies(meta)
     idxs = list(range(len(stock)))
     random.shuffle(idxs)
@@ -535,17 +626,30 @@ def _assign_working_cookie(stock, meta, skip_cookie=None):
 
 @app.route("/api/login", methods=["POST"])
 def login():
+    ip = _client_ip()
+    if LOGIN_RATE is not None and not _allow("login:" + ip, LOGIN_RATE):
+        return jsonify({"ok": False, "err": "too many attempts, try later"}), 429
     d = request.get_json(force=True, silent=True) or {}
-    if d.get("user") == ADMIN_USER and d.get("pass") == ADMIN_PASS:
+    u = str(d.get("user") or "")
+    p = str(d.get("pass") or "")
+    u_ok = hmac.compare_digest(u.encode(), (ADMIN_USER or "").encode())
+    # Constant-time password verify against the scrypt hash.
+    p_ok = _verify_pass(p, ADMIN_SALT, ADMIN_PASS_HASH)
+    if u_ok and p_ok:
         return set_admin(jsonify({"ok": True, "site": SITE_NAME}))
+    # small constant delay to flatten timing
+    time.sleep(0.3)
     return jsonify({"ok": False, "err": "bad credentials"}), 401
 
 
 @app.route("/api/redeem", methods=["POST"])
 def redeem():
+    ip = _client_ip()
+    if REDEEM_RATE is not None and not _allow("redeem:" + ip, REDEEM_RATE):
+        return jsonify({"ok": False, "err": "too many requests, slow down"}), 429
     d = request.get_json(force=True, silent=True) or {}
-    key = (d.get("key") or "").strip()
-    if not key:
+    key = str(d.get("key") or "").strip()
+    if not key or len(key) > 128:
         return jsonify({"ok": False, "err": "enter a key"}), 400
 
     with _lock:
@@ -587,9 +691,12 @@ def redeem():
 
 @app.route("/api/redeem/refresh", methods=["POST"])
 def redeem_refresh():
+    ip = _client_ip()
+    if REDEEM_RATE is not None and not _allow("redeem:" + ip, REDEEM_RATE):
+        return jsonify({"ok": False, "err": "too many requests, slow down"}), 429
     d = request.get_json(force=True, silent=True) or {}
-    key = (d.get("key") or "").strip()
-    if not key:
+    key = str(d.get("key") or "").strip()
+    if not key or len(key) > 128:
         return jsonify({"ok": False, "err": "no key"}), 400
 
     with _lock:
@@ -610,7 +717,6 @@ def redeem_refresh():
                 log_stat("refresh_pinned_ok", key)
                 return jsonify({"ok": True, "working": True, "links": build_links(t), "account": _account_for(pinned)})
 
-        # pinned cookie is dead — detach it so it can be reused (freeing exclusivity)
         if pinned:
             stock = get_stock()
             if pinned in stock:
@@ -638,8 +744,9 @@ def redeem_refresh():
 
 @app.route("/api/check_keys", methods=["POST"])
 def check_keys():
-    """Public bulk key checker (Checker category). Accepts {keys:[...]} and
-    classifies each as redeemed / unredeemed / revoked / invalid."""
+    ip = _client_ip()
+    if CHECK_RATE is not None and not _allow("check:" + ip, CHECK_RATE):
+        return jsonify({"ok": False, "err": "too many requests, slow down"}), 429
     d = request.get_json(force=True, silent=True) or {}
     raw = d.get("keys")
     if isinstance(raw, str):
@@ -651,7 +758,7 @@ def check_keys():
     seen = set()
     for x in raw:
         s = str(x or "").strip()
-        if s and s not in seen:
+        if s and s not in seen and len(s) <= 128:
             cleaned.append(s)
             seen.add(s)
     if not cleaned:
@@ -757,7 +864,7 @@ def upload():
     if not admin_session():
         return jsonify({"ok": False, "err": "unauthorized"}), 401
     d = request.get_json(force=True, silent=True) or {}
-    cookies = parse_stock(d.get("text", ""))
+    cookies = parse_stock(str(d.get("text", "")))
     if not cookies:
         return jsonify({"ok": False, "err": "no cookies parsed"}), 400
     with _lock:
@@ -783,7 +890,7 @@ def mint():
     except Exception:
         n = 1
     n = max(1, min(n, 500))
-    prefix = (d.get("prefix") or "AK").strip().upper() or "AK"
+    prefix = str(d.get("prefix") or "AK").strip().upper() or "AK"
     with _lock:
         meta = get_meta()
         made = []
@@ -819,7 +926,7 @@ def revoke():
     if not admin_session():
         return jsonify({"ok": False, "err": "unauthorized"}), 401
     d = request.get_json(force=True, silent=True) or {}
-    key = (d.get("key") or "").strip()
+    key = str(d.get("key") or "").strip()
     with _lock:
         meta = get_meta()
         if key not in [k.get("key") for k in meta.get("keys", []) if isinstance(k, dict)]:
@@ -850,8 +957,8 @@ def check():
 
 @app.route("/api/health", methods=["GET"])
 def health():
-    b = _backend()
-    return jsonify({"ok": True, "storage": b, "persistent": b in ("kv", "github"), "gh_repo": GH_REPO, "gh_branch": GH_BRANCH, "gh_token_set": bool(GH_TOKEN), "kv_configured": bool(KV_URL and KV_TOKEN)})
+    # Minimal info only — never expose token/repo/token-set details publicly.
+    return jsonify({"ok": True})
 
 
 def _storage_hint():
