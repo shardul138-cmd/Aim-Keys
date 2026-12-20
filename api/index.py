@@ -636,6 +636,50 @@ def redeem_refresh():
         return jsonify({"ok": True, "working": False, "links": build_links(tok), "account": _account_for(chosen)})
 
 
+@app.route("/api/check_keys", methods=["POST"])
+def check_keys():
+    """Public bulk key checker (Checker category). Accepts {keys:[...]} and
+    classifies each as redeemed / unredeemed / revoked / invalid."""
+    d = request.get_json(force=True, silent=True) or {}
+    raw = d.get("keys")
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return jsonify({"ok": False, "err": "no keys provided"}), 400
+
+    cleaned = []
+    seen = set()
+    for x in raw:
+        s = str(x or "").strip()
+        if s and s not in seen:
+            cleaned.append(s)
+            seen.add(s)
+    if not cleaned:
+        return jsonify({"ok": False, "err": "no keys provided"}), 400
+    if len(cleaned) > 1000:
+        cleaned = cleaned[:1000]
+
+    meta = get_meta()
+    keymap = {k.get("key"): k for k in meta.get("keys", []) if isinstance(k, dict)}
+    revoked = set(meta.get("revoked", []))
+    pins = meta.get("pins", {})
+
+    results = []
+    for key in cleaned:
+        if key not in keymap:
+            status = "invalid"
+        elif key in revoked:
+            status = "revoked"
+        elif key in pins:
+            status = "redeemed"
+        else:
+            status = "unredeemed"
+        results.append({"key": key, "status": status})
+
+    log_stat("check_keys", len(results))
+    return jsonify({"ok": True, "results": results})
+
+
 @app.route("/api/admin/stock", methods=["GET"])
 def admin_stock():
     if not admin_session():
